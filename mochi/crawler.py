@@ -6,7 +6,7 @@ from functools import lru_cache
 from math import sin,cos,pi,floor,ceil,atan2,hypot
 from PIL import Image,ImageOps,ImageChops,ImageDraw,ImageFilter
 from .skins import family
-from .puppet import put,bone,knee,anchor,clamp,smooth
+from .puppet import put,projected_bone,crawl_girth,knee,anchor,clamp,smooth
 ASSETS=Path(__file__).parent/'assets';SIZE=384
 
 @lru_cache(maxsize=48)
@@ -27,7 +27,7 @@ def split_at(im,frac=.5,overlap=4):
 
 @lru_cache(maxsize=20)
 def pieces(skin,name,left=False,frac=.5):
-    return split_at(part(skin,name,left),frac=frac,overlap=2 if name.endswith('_lower') else 5)
+    return split_at(part(skin,name,left),frac=frac,overlap=4 if name.endswith('_lower') else 5)
 
 def crawl_foot(phase,motion,run,neutral,side):
     """Opposite front/hind pairs anchor flat while the other pair swings.
@@ -53,10 +53,9 @@ def limb(canvas,skin,kind,left,hip,foot,peel):
     L1,L2=(21.,21.) if kind=='front' else (22.,21.)
     joint,end=knee(hip,foot,L1,L2,sign)
     up=part(skin,kind+'_upper',left)
-    lo=part(skin,kind+'_lower',left)
-    # Draw the entire shank and foot as one continuous texture; the old
-    # ankle cut was visible on every peel. The upper pivot is fitted to
-    # each actual drawing (the crested hind thigh curves the other way).
+    lo, paw=pieces(skin,kind+'_lower',left,frac=.64)
+    # Render the shank and toes around a shared overlapping ankle, so
+    # the paw does not shrink or grow along with the projected forearm.
     if kind=='hind' and family(skin)=='crested':
         upper_a,upper_b=(.55,.19),(.36,.80)
     elif kind=='hind':
@@ -70,8 +69,13 @@ def limb(canvas,skin,kind,left,hip,foot,peel):
     # Shank overlaps the upper thigh. Fade only the internal overlap,
     # never the exposed silhouette.
     lower=Image.new('RGBA',canvas.size);upper=Image.new('RGBA',canvas.size)
-    bone(lower,lo,lower_a,ankle,joint,end)
-    bone(upper,up,upper_a,upper_b,hip,joint)
+    projected_bone(lower,lo,lower_a,ankle,joint,end,crawl_girth(kind,lower=True))
+    projected_bone(upper,up,upper_a,upper_b,hip,joint,crawl_girth(kind))
+    sa=anchor(lo,lower_a);sb=anchor(lo,ankle)
+    pitch=atan2(end[1]-joint[1],end[0]-joint[0])-atan2(sb[1]-sa[1],sb[0]-sa[0])
+    toe_layer=Image.new('RGBA',canvas.size)
+    put(toe_layer,paw,anchor(paw,ankle),end,pitch,scale=.90)
+    blend_joint(lower,toe_layer,end,7)
     canvas.alpha_composite(lower)
     blend_joint(canvas,upper,joint,10)
 

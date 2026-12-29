@@ -213,7 +213,7 @@ class BehaviorStability(unittest.TestCase):
         self.assertEqual(p.state,'angry')
         return p
 
-    def test_persistent_shake_interrupts_first_hunt_with_realistic_polling(self):
+    def test_persistent_shake_gets_angry_after_about_one_second(self):
         # Real pointer samples at 45 fps, with occasional late frames and
         # missed native alpha hits near the ends of the oscillation.
         for hz in (3.,7.,15.,23.):
@@ -221,7 +221,7 @@ class BehaviorStability(unittest.TestCase):
                 g=Gecko(self.screen,seed=20)
                 g.set_home(Point(500,500));g.pose=Pose(g.home(),'idle')
                 t=0.;seen=[]
-                for i in range(50):
+                for i in range(72):
                     dt=(1/45,1/45,.041,1/45,.017)[i%5];t+=dt
                     x=28*math.sin(t*hz*2*math.pi)
                     p=g.update(dt,0,None,Point(500+x,450),hover=abs(x)<22)
@@ -229,8 +229,8 @@ class BehaviorStability(unittest.TestCase):
                     if p.state=='angry':break
                 self.assertIn('hunt',seen)
                 self.assertEqual(p.state,'angry')
-                self.assertLess(t,1.)
-                self.assertGreaterEqual(t,.42)
+                self.assertLessEqual(t,1.25)
+                self.assertGreaterEqual(t,.90)
 
     def test_one_short_shake_hunts_but_does_not_get_angry(self):
         g=self.g;g.set_home(Point(500,500));g.pose=Pose(g.home(),'idle')
@@ -243,6 +243,37 @@ class BehaviorStability(unittest.TestCase):
             p=g.update(1/45,0,None,Point(500,450),hover=True)
             seen.add(p.state)
         self.assertNotIn('angry',seen)
+
+    def test_brisk_half_second_tease_hunts_without_anger(self):
+        for hz in (3.,8.,18.):
+            with self.subTest(hz=hz):
+                g=Gecko(self.screen,seed=20)
+                g.set_home(Point(500,500));g.pose=Pose(g.home(),'idle')
+                seen=[]
+                for i in range(30):
+                    x=30*math.sin(i/45*hz*2*math.pi)
+                    p=g.update(1/45,0,None,Point(500+x,450),hover=True)
+                    seen.append(p.state)
+                for i in range(80):
+                    p=g.update(1/45,0,None,Point(500,450),hover=True)
+                    seen.append(p.state)
+                self.assertIn('hunt',seen)
+                self.assertNotIn('angry',seen)
+
+    def test_three_separate_playful_hunts_can_still_earn_anger(self):
+        g=self.g;g.set_home(Point(500,500));g.pose=Pose(g.home(),'idle')
+        for j in range(3):
+            seen=set()
+            for i in range(10):
+                p=g.update(1/45,0,None,Point(500+(-1)**i*24,450),hover=True)
+                seen.add(p.state)
+            self.assertIn('hunt',seen)
+            self.assertNotIn('angry',seen)
+            for _ in range(65):
+                p=g.update(1/45,0,None,Point(500,450),hover=True)
+                seen.add(p.state)
+            if j<2:self.assertNotIn('angry',seen)
+            else:self.assertIn('angry',seen)
 
     def test_fast_one_way_motion_and_distant_shake_do_not_get_angry(self):
         g=self.g;g.set_home(Point(500,500));g.pose=Pose(g.home(),'idle')

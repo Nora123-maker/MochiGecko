@@ -1,7 +1,8 @@
-# Verification for v0.21.0 GitHub preview
+# Verification for v0.21.1 GitHub preview
 
-- 225 automated tests passed after the repository preparation (Linux; native controller tests use stubs).
+- 232 automated tests passed on Linux (native controller tests use stubs).
 - Python module compilation and shell syntax checks passed.
-- Approved runtime and artwork unchanged except the About dialog author credit; bundle metadata and release packaging updated.
-- Distribution script collects notice files from installed build dependencies.
-- The real macOS standalone build and downloaded installation still require native validation on Apple Silicon and Intel.
+- Sustained local teasing triggers anger after approximately one second under simulated uneven polling; short playful shaking still triggers hunting.
+- 480 real rendered crawl frames checked for connected limbs; front limb projection thickness independent of stepping reach.
+- Moss's wave keeps head, opposite torso and tail pixels exact, with local wrist motion; rest poses retain tail and planted feet.
+- Actual native Mac GUI and downloaded app distribution remain to be verified on target hardware.

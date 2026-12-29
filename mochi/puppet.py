@@ -1,6 +1,7 @@
 """Articulated gecko: continuous joint transforms and planted-foot IK.
 No whole-body walk/run sprite sequence, no mesh stretching. Each piece is the
-original separate artwork, rotated/scaled uniformly at its own joint.
+original separate artwork, rotated at its own joint; projected limb length
+changes independently of its fixed thickness.
 """
 from pathlib import Path
 from functools import lru_cache
@@ -37,6 +38,43 @@ def bone(canvas,im,a,b,origin,dest):
     scale=max(.25,hypot(*dv)/max(.001,hypot(*sv)))
     angle=atan2(dv[1],dv[0])-atan2(sv[1],sv[0])
     put(canvas,im,sa,origin,angle,scale)
+
+def projected_bone(canvas,im,a,b,origin,dest,width):
+    """Foreshorten the skeletal axis independently of limb girth.
+
+    An oblique gecko elbow changes visible *length* while stepping, not
+    physical thickness. Map its original two sockets exactly to the live
+    joint pair and keep a fixed cross-section; never scale the whole patch
+    up to reach a farther toe. The original knit texture stays continuous.
+    """
+    sa=anchor(im,a);sb=anchor(im,b)
+    sv=(sb[0]-sa[0],sb[1]-sa[1]);dv=(dest[0]-origin[0],dest[1]-origin[1])
+    sl=hypot(*sv);dl=hypot(*dv)
+    if sl<.001 or dl<.001:return
+    us=(sv[0]/sl,sv[1]/sl);ud=(dv[0]/dl,dv[1]/dl)
+    ns=(-us[1],us[0]);nd=(-ud[1],ud[0]);length=dl/sl
+    ax=length*ud[0]*us[0]+width*nd[0]*ns[0]
+    bx=length*ud[0]*us[1]+width*nd[0]*ns[1]
+    ay=length*ud[1]*us[0]+width*nd[1]*ns[0]
+    by=length*ud[1]*us[1]+width*nd[1]*ns[1]
+    tx,ty=origin;sx,sy=sa
+    corners=[(tx+ax*(x-sx)+bx*(y-sy),ty+ay*(x-sx)+by*(y-sy))
+             for x,y in ((0,0),(im.width,0),(0,im.height),(im.width,im.height))]
+    l=max(0,floor(min(q[0] for q in corners))-1);r=min(SIZE,ceil(max(q[0] for q in corners))+1)
+    t=max(0,floor(min(q[1] for q in corners))-1);bot=min(SIZE,ceil(max(q[1] for q in corners))+1)
+    if r<=l or bot<=t:return
+    inv=1/(ax*by-ay*bx);ia=by*inv;ib=-bx*inv;ic=-ay*inv;id_=ax*inv
+    patch=im.transform((r-l,bot-t),Image.Transform.AFFINE,
+                       (ia,ib,sx+ia*(l-tx)+ib*(t-ty),
+                        ic,id_,sy+ic*(l-tx)+id_*(t-ty)),Image.Resampling.BILINEAR)
+    canvas.alpha_composite(patch,(l,t))
+
+# Girth is a fixed species-independent projection of each species' own
+# source anatomy, not a function of its moving target or gait speed.
+def crawl_girth(kind,lower=False,far=False):
+    girth=(.74 if lower else .77) if kind=='front' else (.86 if lower else .89)
+    return girth*(.91 if far else 1.)
+
 
 def knee(hip,foot,l1,l2,side):
     """Two-bone IK triangle. Returns a joint and reachable target."""
@@ -140,8 +178,8 @@ def leg(canvas,skin,kind,hip,contact,far,phase,run,gain):
     # the visible plane, preserving a relaxed bend and exact toe contact.
     joint,end=side_joint(hip,ankle_target,front)
     upper_layer=Image.new('RGBA',canvas.size);lower_layer=Image.new('RGBA',canvas.size)
-    bone(upper_layer,upper,(.28,.19),(.70,.80),hip,joint)
-    bone(lower_layer,shank,(.28,.17),(.53,.65),joint,end)
+    projected_bone(upper_layer,upper,(.28,.19),(.70,.80),hip,joint,crawl_girth(kind,far=far))
+    projected_bone(lower_layer,shank,(.28,.17),(.53,.65),joint,end,crawl_girth(kind,lower=True,far=far))
     # Real ankle is shared by the shank and the independently posed paw.
     # Joint blend is internal only, preserving the foot's outer silhouette.
     paw_layer=Image.new('RGBA',canvas.size)

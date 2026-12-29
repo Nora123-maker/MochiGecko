@@ -180,7 +180,7 @@ class Controller(NSObject):
     @objc.python_method
     def rebuildMenu(self):
         self.menu.removeAllItems()
-        self.item('Mochi 守宫桌宠 v0.21.0','about:')
+        self.item('Mochi 守宫桌宠 v0.21.1','about:')
         self.menu.addItem_(A.NSMenuItem.separatorItem())
         modes=[('自动 · 闲置后探索','auto'),('自由探索窗口','roam'),('专注 · 留在休息点','focus'),('跟随鼠标','follow'),('暂停动作 · 可拖动','pause')]
         for i,(title,m) in enumerate(modes):self.item(title,'changeMode:',i,self.engine.mode.value==m)
@@ -459,7 +459,7 @@ class Controller(NSObject):
     def copyDiagnostic_(self,sender):
         g=self.engine;p=g.pose
         raw=physical_displays(self.primary_top)
-        details=f"Mochi 0.21.0\nfrontWindow={self.cached_window}\nvisibleDisplays={self.active_screens}\nphysicalDisplays={raw}\nscreen={g.screen}\npet={p.point} rendered={self.render_point} phase={g.approach_phase} state={p.state} angle={p.angle:.1f}\nattached={g.attached} route={g.path} fullscreen={self.fullscreen_window} free_roam={p.free_roam} ledge={p.ledge} screen_edge={g.screen_edge}\nclickable={self.panel_accepting} pointer_capture={self.pointer.active} animation_fault={self.animation_faulted} idle_seconds={self.activity.seconds(time.monotonic()):.1f}"
+        details=f"Mochi 0.21.1\nfrontWindow={self.cached_window}\nvisibleDisplays={self.active_screens}\nphysicalDisplays={raw}\nscreen={g.screen}\npet={p.point} rendered={self.render_point} phase={g.approach_phase} state={p.state} angle={p.angle:.1f}\nattached={g.attached} route={g.path} fullscreen={self.fullscreen_window} free_roam={p.free_roam} ledge={p.ledge} screen_edge={g.screen_edge}\nclickable={self.panel_accepting} pointer_capture={self.pointer.active} animation_fault={self.animation_faulted} idle_seconds={self.activity.seconds(time.monotonic()):.1f}"
         pb=A.NSPasteboard.generalPasteboard();pb.clearContents()
         pb.setString_forType_(details,A.NSPasteboardTypeString)
     @objc.typedSelector(b'v@:@')

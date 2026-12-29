@@ -2,7 +2,7 @@
 
 **A little gecko that lives on your Mac.** It explores your windows, follows your cursor, taps a tiny keyboard as you type, and finds somewhere cozy to sleep.
 
-Created by **Nora** · v0.21.0 · macOS developer preview
+Created by **Nora** · v0.21.1 · macOS developer preview
 
 [简体中文](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md) · [Build from source](PACKAGING.md)
 
@@ -46,8 +46,8 @@ The previews are rendered by the included animation code, not recordings of a li
 ## Installation
 
 Open the repository's **Releases** section when a build is available. Choose the archive for your Mac:
-- Apple Silicon (M-series): `MochiGecko-v0.21.0-macos-arm64.zip`
-- Intel: `MochiGecko-v0.21.0-macos-x86_64.zip`
+- Apple Silicon (M-series): `MochiGecko-v0.21.1-macos-arm64.zip`
+- Intel: `MochiGecko-v0.21.1-macos-x86_64.zip`
 
 Unzip it, move `MochiGecko.app` into Applications, and open it. The application bundle includes Python and its dependencies; recipients do not need Python, pip, or Terminal. Look for **🦎 Mochi** in the menu bar.
 

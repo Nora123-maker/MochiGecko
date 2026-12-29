@@ -1,6 +1,6 @@
 # Mochi Gecko · 守宫桌宠 🦎
 
-由 **Nora** 创作 · v0.21.0 · macOS 开发预览版
+由 **Nora** 创作 · v0.21.1 · macOS 开发预览版
 
 [English](README.md) ｜ [隐私说明](PRIVACY.md) ｜ [变更日志](CHANGELOG.md)
 

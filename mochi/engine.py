@@ -398,7 +398,7 @@ class Gecko:
         if near:self.shake_contact_until=now+.55
         local=(mouse is not None and mouse.distance(self.pose.point)<165 and
                (near or now<=self.shake_contact_until or self.hunt_start is not None))
-        self.shake_samples=[v for v in self.shake_samples if now-v[0]<=.90]
+        self.shake_samples=[v for v in self.shake_samples if now-v[0]<=1.35]
         if not local:
             self.shake_samples=[];return False,False
         if self.shake_samples and now-self.shake_samples[-1][0]>.24:
@@ -411,12 +411,12 @@ class Gecko:
         self.shake_samples.append((now,dx,dy,moved,reverse))
         return local,reverse
     def _persistent_shake(self):
-        """At least three reversals distributed over a sustained burst."""
+        """Only a sustained local tease, not a fast single playful swipe."""
         samples=self.shake_samples
-        return (len(samples)>=6 and samples[-1][0]-samples[0][0]>=.42
+        return (len(samples)>=8 and samples[-1][0]-samples[0][0]>=.90
                 and self.real_clock-samples[-1][0]<=.18
-                and sum(v[3] for v in samples)>=70.
-                and sum(v[4] for v in samples)>=3)
+                and sum(v[3] for v in samples)>=100.
+                and sum(v[4] for v in samples)>=4)
     def _start_anger(self,mouse,moved):
         self.hunt_start=None;self.hunt_ready=self.clock+.3
         self.shake=0.;self.shake_samples=[];self.angry_since=self.real_clock
@@ -1253,9 +1253,9 @@ class Gecko:
             p=self._peek_pose(mouse)
             if p is None:return self._cancel_invalid_peek(dt)
             return p
-        # A single short shake still elicits hunting. Persisting for roughly
-        # half a second while the hunt is playing interrupts it with anger,
-        # rather than waiting through several full animations.
+        # Brief playful shaking still elicits hunting. Sustained teasing
+        # for about one second can interrupt the hunt with anger; three
+        # separate completed hunts also earn the angry response.
         if shake_near and self.hunt_streak>0 and self._persistent_shake():
             return self._start_anger(mouse,moved)
         if self.hunt_start is not None:

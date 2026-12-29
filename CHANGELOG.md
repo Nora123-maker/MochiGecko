@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.1 — Animation and interaction refinements
+
+- A deliberate sustained face-side mouse tease is needed to trigger anger; short play still triggers hunting.
+- Giant gecko stationary pose transitions retain its original coat markings.
+- Crawling front-limb girth stays fixed through the leg cycle.
+- Keyboard and lift/dizziness behavior retained.
+
 ## 0.21.0 — First public-ready developer preview
 
 - Immediate dizziness during lift-and-shake, continuous recovery after release.

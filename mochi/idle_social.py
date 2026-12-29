@@ -6,9 +6,9 @@ locally; no sequence-wide dissolve, global scaling, or generated frame swaps.
 The closed-timing ground gecko action differs from arboreal spectacle cleaning.
 """
 from functools import lru_cache
-from math import hypot
+from math import hypot,sin,pi
 from PIL import Image, ImageDraw, ImageFilter
-from mochi.rig import (EYES, flexible_patch, smooth, clamp)
+from mochi.rig import (EYES, flexible_patch, smooth, clamp, split_layer, rigid, root_patch)
 from mochi.proportions import compact_head, contour, scaled_point, HEAD_SCALE
 from mochi.actions import HEAD, MOUTH
 from mochi.skins import family
@@ -110,6 +110,53 @@ def _gaze(base,skin,x,y):
         patch=base.transform((r-l,b-t),Image.Transform.MESH,mesh,Image.Resampling.BICUBIC)
         out.paste(patch,(l,t))
     return out
+
+# Moss's actual compact idle artwork. Tight cheek contour never includes
+# the nearby right-side tail tuft; generous lower chin overlap at the neck.
+_GIANT_HEAD=((184,123),((108,28),(256,28),(256,96),(249,106),(240,113),
+    (226,120),(212,125),(193,128),(175,128),(157,126),(141,122),
+    (127,116),(116,107),(108,96)))
+_GIANT_WAVE=((153,169),((141,166),(166,166),(173,178),
+    (178,203),(128,203),(128,186),(132,176)))
+
+def _giant_head(base,dx,dy,angle):
+    if max(abs(dx),abs(dy),abs(angle))<.015:return base
+    pivot,poly=_GIANT_HEAD
+    body,head=split_layer(base,poly)
+    # The unscaled face is one rigid part; no elastic warping of patches.
+    # Tiny neck overlap retains the fixed shoulder under the moving chin.
+    body.alpha_composite(root_patch(base,pivot,19,9))
+    body.alpha_composite(rigid(head,angle,pivot,dx,dy))
+    return body
+
+def giant_social(state,phase,look_x=0.,look_y=0.):
+    """Moss social poses use the single compact neutral coat, never social
+    snapshots. Greeting, sniff, loaf and sleep share that exact source."""
+    base=_base('giant')
+    p=clamp(phase)
+    if state=='wave':
+        if p<=0 or p>=1:return base
+        up=pulse(p,.04,.24,.71,.96)
+        if up<.001:return base
+        pivot,poly=_GIANT_WAVE
+        body,paw=split_layer(base,poly)
+        # Lift the same furry toes at the shoulder and wave in two modest arcs.
+        angle=-28.*up+12.*up*sin(p*6*pi)
+        body.alpha_composite(root_patch(base,pivot,10,7))
+        body.alpha_composite(rigid(paw,angle,pivot,-1.5*up,-4.5*up))
+        return body
+    if state=='sniff':
+        k=sin(pi*p)
+        return _giant_head(_gaze(base,'giant',.5*look_x,.4*look_y),
+                           .9*look_x*k,-2.4*k,-1.6*look_x*k)
+    if state in ('settle','sleep'):
+        # The same head settles onto its original paws. Sleep changes only
+        # the little closed-eyelid patch, never the coat or head dimensions.
+        sleepy=state=='sleep'
+        im=_blink(base,'giant',1. if sleepy else .30)
+        return _giant_head(im,-3. if sleepy else -1.,37. if sleepy else 33.,
+                           5.5 if sleepy else 2.)
+    raise ValueError(state)
 
 def _head(base,skin,side,vertical,angle):
     if max(abs(side),abs(vertical),abs(angle))<.015:return base

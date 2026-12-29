@@ -91,6 +91,9 @@ def timeline_mix(skin,state,phase):
 
 @lru_cache(maxsize=96)
 def mixed_action(skin,state,phase):
+    if skin=='giant' and state=='wave':
+        from .idle_social import giant_social
+        return giant_social(state,phase)
     if state in ('feed','affection','hunt'):return act(skin,state,phase,compact=True)
     a,b,t=timeline_mix(skin,state,phase)
     asset={'affection':'lick','wave':'social'}.get(state,state)
@@ -153,7 +156,7 @@ def animation_key(skin,pose,elapsed):
     reach=round(pose.reach*8)/8
     gait=round(pose.gait*12)/12 if state in ('track','stroke') else 0.
     stride=round(pose.stride*6)/6 if state in ('track','stroke') else 0.
-    phase=round(pose.phase*(180 if state=='feed' else 90 if state in ('affection','hunt') else 60))/(180 if state=='feed' else 90 if state in ('affection','hunt') else 60) if state in ('keyboard','peek','wave','affection','hunt','feed') else 0
+    phase=round(pose.phase*(180 if state=='feed' else 90 if state in ('affection','hunt') else 60))/(180 if state=='feed' else 90 if state in ('affection','hunt') else 60) if state in ('keyboard','peek','wave','affection','hunt','feed') or (skin=='giant' and state=='sniff') else 0
     breath=round(sin(elapsed*2.0)*3)/3
     if state=='keyboard':phase=min(.25,phase)
     if state in ('feed','settle','sleep'):tail=blink=lx=ly=breath=reach=0
@@ -172,6 +175,9 @@ def _tail_output_mask():
 @lru_cache(maxsize=96)
 def rigged(skin,state,idx,tail,blink,lx,ly,phase,breath,reach,gait,stride,tip,tap):
     if state=='wave':return mixed_action(skin,state,phase)
+    if skin=='giant' and state in ('sniff','settle','sleep'):
+        from .idle_social import giant_social
+        return giant_social(state,phase,lx,ly)
     if state in ('sniff','settle','sleep'):return compact_head(sprite(skin,'social',idx),skin,'social',idx)
     if state=='run':
         # A separate original four-frame gallop, not a sped-up walk.
