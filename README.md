@@ -61,6 +61,28 @@ bash build_app.command
 
 The developer needs Python 3.9–3.13 (3.12 recommended) and internet access for build dependencies. A successful build creates a native application and a shareable ZIP inside `dist/`. You can also launch the development version with `bash run.command`. See [PACKAGING.md](PACKAGING.md).
 
+## Enable real keyboard and mouse feedback (optional)
+
+Mochi can run normally without permission. To make its paws react to the keys and mouse buttons you actually press, macOS requires **Input Monitoring**.
+
+### First-time setup
+
+1. Unzip the downloaded app and move **MochiGecko.app** into **Applications**. Open it through Finder.
+2. In the first-run welcome dialog, choose **授予输入监控** (Grant Input Monitoring). Choose **暂时不用** (Not now) if you prefer to skip it. If you skipped the dialog, open the **🦎 Mochi** menu and select **向系统申请本应用输入监控（可选）** (Request optional Input Monitoring).
+3. Open the Apple menu  → **System Settings** → **Privacy & Security** → **Input Monitoring**.
+4. Enable the toggle next to **MochiGecko**. If it is not listed, click **+**, choose the exact copy of **MochiGecko.app** you intend to run (normally in Applications), then click **Open**. Authenticate in System Settings if macOS asks.
+5. Quit Mochi using **🦎 Mochi → 退出 Mochi** (Quit Mochi), then reopen the same app from Finder.
+6. Make sure **实时键帽／鼠标按键** (Real-time keycaps / mouse buttons) is enabled in the Mochi menu. Type a few keys outside a password field; the matching physical keys should light up on the gecko's miniature keyboard.
+
+### If it still says “输入监控未授权” (Input Monitoring not granted)
+
+- In the Mochi menu, select **键盘授权状态／当前应用路径** (Permission status / current app path). Make sure the authorized app is the exact app shown there. If you rebuilt or installed a new ad-hoc-signed copy, macOS may still remember the older one.
+- In **System Settings → Privacy & Security → Input Monitoring**, remove the obsolete Mochi entry if present, add the current app, enable it, quit and reopen.
+- Select **键盘自检（5 秒内长按 A 键）** (Keyboard self-test: hold A within 5 seconds), then hold A for about one second in an ordinary text field. The diagnostic reports whether the fixed physical A key was detected; it does not read typed text or capture a key sequence.
+- Password fields and other protected input can pause keyboard feedback. Leave the protected field and release all keys before testing again.
+
+Only authorize the specific **MochiGecko.app**, not Terminal or a system-wide Python interpreter. Input Monitoring is sensitive: the app uses current physical key/button states locally, does not record typed text or key history, and does not transmit input. To revoke it, turn off MochiGecko in the same macOS settings panel. Turn off real keycap feedback in Mochi before screen sharing. See [Privacy](PRIVACY.md) and [Apple's Input Monitoring guide](https://support.apple.com/en-au/guide/mac-help/mchl4cedafb6/mac).
+
 ## Privacy
 
 Mochi runs locally. No account, API key, network service, telemetry, typed-text logging or key history is required. Optional Input Monitoring lets the gecko react to the **current physical key state**; without permission it still works as a desktop pet. It does not read screenshots or clipboard contents. You can turn off visible key feedback at any time, including before screen sharing. See [PRIVACY.md](PRIVACY.md).

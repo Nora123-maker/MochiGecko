@@ -41,6 +41,16 @@ Mochi Gecko 是一款无需联网服务的原生 Mac 桌宠。它会沿窗口边
 | 恢复默认休息点 | Reset home |
 | 退出 Mochi | Quit |
 
+## 实时键鼠授权（可选）
+
+1. 解压并从 Finder 启动当前的 `MochiGecko.app`，首次弹窗选择「授予输入监控」，也可从 🦎 Mochi 菜单选择「向系统申请本应用输入监控（可选）」。
+2. 打开苹果菜单 → 系统设置（System Settings）→ 隐私与安全性（Privacy & Security）→ 输入监控（Input Monitoring）。
+3. 打开 MochiGecko 的开关。列表里没有就点 **+**，选择当前真正运行的 `MochiGecko.app`（通常在应用程序文件夹）。
+4. 退出 Mochi，从 Finder 重新打开同一份 App 并确认「实时键帽／鼠标按键」已开启。可以用菜单「键盘自检（5 秒内长按 A 键）」验证。
+5. 更新或重新打包后如果仍显示未授权，检查「键盘授权状态／当前应用路径」，移除过时的 Mochi 条目并添加当前 App，再退出重开。
+
+只授权 MochiGecko.app，不要为了桌宠授权整个 Terminal 或 Python。授权是可选的，系统设置中可以关闭。直播或共享屏幕时建议关掉实时键帽。完整英文步骤和故障排查见 [Input Monitoring guide](README.md#enable-real-keyboard-and-mouse-feedback-optional)。
+
 ## 源码运行与自主打包
 
 开发者在 macOS 上安装 Python 3.9–3.13（推荐 3.12）后，执行 `bash run.command` 运行，或 `bash build_app.command` 打包成独立应用。如已发布 Release，可直接下载，无需上述开发步骤。[完整打包说明](PACKAGING.md)。
