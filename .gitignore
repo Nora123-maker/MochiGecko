@@ -1,0 +1,26 @@
+# Local Python environments, bytecode, and packages
+.venv/
+.build-venv-*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.app/
+*.zip
+*.sha256
+# Private credentials, machine settings, and development artifacts
+.env
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+*.log
+.DS_Store
+.idea/
+.vscode/
+AGENTS.md
+art/
