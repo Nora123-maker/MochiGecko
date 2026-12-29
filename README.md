@@ -61,6 +61,12 @@ bash build_app.command
 
 The developer needs Python 3.9–3.13 (3.12 recommended) and internet access for build dependencies. A successful build creates a native application and a shareable ZIP inside `dist/`. You can also launch the development version with `bash run.command`. See [PACKAGING.md](PACKAGING.md).
 
+## First launch on macOS
+
+**Security warning:** This developer preview is not Apple-notarized. macOS may say that Apple could not verify MochiGecko is free of malware. This does not by itself mean malware was detected. Only proceed if you trust the release and have verified the downloaded archive. For this specific warning, see [Apple's official instructions](https://support.apple.com/en-au/102445) for opening a trusted app. Never disable system-wide security protection. If macOS reports that the app will damage your computer, do not open it.
+
+**Input Monitoring:** Optional, but required for real-time physical keyboard feedback. Open System Settings > Privacy & Security > Input Monitoring and enable the current MochiGecko.app. If feedback does not work after an update, quit Mochi, remove the outdated permission entry, add the exact newly installed app, enable it, then reopen it from Finder. Do not authorize Terminal for the packaged app.
+
 ## Enable real keyboard and mouse feedback (optional)
 
 Mochi can run normally without permission. To make its paws react to the keys and mouse buttons you actually press, macOS requires **Input Monitoring**.
