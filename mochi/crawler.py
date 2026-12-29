@@ -3,7 +3,7 @@ diagonal stance and toe peel. Original artwork; no full-frame cycling.
 """
 from pathlib import Path
 from functools import lru_cache
-from math import sin,cos,pi,floor,ceil,atan2,hypot
+from math import sin,cos,pi,floor,ceil,atan2,hypot,tanh
 from PIL import Image,ImageOps,ImageChops,ImageDraw,ImageFilter
 from .skins import family
 from .puppet import put,projected_bone,crawl_girth,knee,anchor,clamp,smooth
@@ -179,7 +179,14 @@ def draw_crawler(skin,phase,motion,tail,blink,front,rear,look,tip=0.):
         # the free tip; the tip can curl or flick without moving the torso.
         flexible=smooth(t)
         ripple=sin(2*pi*phase-3.0*t)*.16*gain*smooth(t)
-        return base+(tail*.64-wave*.5+rear*pi/180*.12)*flexible+ripple+tip*.42*smooth((t-.40)/.60)
+        angle=base+(tail*.64-wave*.5+rear*pi/180*.12)*flexible+ripple+tip*.42*smooth((t-.40)/.60)
+        # The ribbon inverse map is single-valued along y. An almost
+        # horizontal/reversed tangent at a strong turn folds the old mesh
+        # and leaves a detached thin tail fragment. Ease into a bounded
+        # bend, preserving the buried root and ordinary mild motion.
+        if abs(angle)>.78:
+            angle=(1 if angle>0 else -1)*(.78+.36*tanh((abs(angle)-.78)/.36))
+        return angle
     tailspine,tailangles=centerline(tailim.height,tail_angle,tail_root,False)
     render_ribbon(img,skin,'tail',tailspine,tailangles,source_x=tailim.width*(.50 if skin in ('fat_tail','giant') else .43 if family(skin)=='leopard' else .37))
     # Diagonal stance pairs. Feet spread on either side while the two hips

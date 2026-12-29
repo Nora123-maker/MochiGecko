@@ -9,6 +9,8 @@ Mochi Gecko is a local desktop companion. It has no account, remote service, ana
 - Preferences (skin, mode, timing and position) are stored locally via macOS preferences. A temporary instance lock prevents duplicate processes.
 - The explicit **Copy window diagnostics** menu writes geometry and behavior state to the clipboard for troubleshooting, only when selected. Review diagnostics before sharing: they can disclose display/window sizes, positions and state. No automatic upload occurs.
 
+The optional, manually started five-second mouse self-test keeps only recent temporary samples to determine whether movement and left/right clicks are detected; it discards the pointer and counter samples after the test and displays only detection flags and the current display eligibility reason. No mouse coordinates or click sequence are persisted or uploaded.
+
 ## Permission and screen sharing
 
 Input Monitoring is optional. Users may decline the first-run prompt or revoke permission in macOS System Settings. The normal pet works without it. Grant only the particular application you intend to use, not an unrelated terminal. Disable real keycap feedback or quit before recording or sharing your screen: the visual keyboard can otherwise disclose the keys you press.

@@ -242,7 +242,7 @@ class KeyboardStateTests(unittest.TestCase):
         m.observe(100,100,1)
         self.assertIsNone(m.target(1))
         m.observe(150,50,1.02)
-        self.assertEqual(m.target(1.02),(MOUSE_ANCHOR[0]+6,MOUSE_ANCHOR[1]-4))
+        self.assertEqual(m.target(1.02),(MOUSE_ANCHOR[0]+9,MOUSE_ANCHOR[1]-6))
         m.observe(100,100,1.04)
         self.assertLess(m.target(1.04)[0],MOUSE_ANCHOR[0])
         self.assertGreater(m.target(1.04)[1],MOUSE_ANCHOR[1])
@@ -263,6 +263,23 @@ class KeyboardStateTests(unittest.TestCase):
         for i in range(20,40):p=m.seek('leopard',(None,None),rest,1+i*.02)
         self.assertEqual(p,rest)
         m.clear();self.assertIsNone(m.points)
+
+    def test_mouse_grasp_mix_eases_and_clears(self):
+        m=PawMotion();rest=((145,169),(207,170))
+        mixes=[]
+        for i in range(12):
+            m.seek('leopard',(None,(251,180)),rest,1.+i*.02,mouse=True)
+            mixes.append(m.mouse_mix)
+        self.assertGreater(mixes[0],0);self.assertLess(mixes[0],1)
+        self.assertEqual(mixes,sorted(mixes));self.assertEqual(mixes[-1],1)
+        for i in range(12,24):
+            m.seek('leopard',(None,None),rest,1.+i*.02)
+            mixes.append(m.mouse_mix)
+        self.assertGreater(mixes[12],0);self.assertLess(mixes[12],1)
+        self.assertEqual(mixes[12:],sorted(mixes[12:],reverse=True))
+        self.assertEqual(mixes[-1],0)
+        m.seek('leopard',(None,(251,180)),rest,2.,mouse=True)
+        m.clear();self.assertEqual(m.mouse_mix,0)
 
 
 if __name__=='__main__':unittest.main()

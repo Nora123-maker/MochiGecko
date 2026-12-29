@@ -3,7 +3,7 @@ All action poses use the SAME idle artwork, not a morph between independently
 generated drawings. Only articulated head, eye/paw/tail layers and props move.
 """
 from functools import lru_cache
-from math import sin,pi
+from math import sin,pi,hypot
 from PIL import Image,ImageDraw,ImageFilter,ImageChops
 from .rig import smooth,tail_layer,eyeballs,eye_patch,rigid,split_layer,paw_layer,isolated_tail,bend_isolated_tail,TAIL_MOTION
 from .expression import mouth_bow
@@ -19,6 +19,8 @@ HEAD={
  'giant':((185,120),[(80,0),(264,0),(270,60),(266,89),(257,106),(235,119),(214,126),(174,128),(148,124),(123,115),(104,102),(90,77)]),
 }
 MOUTH={'leopard':(169,110),'crested':(175,104),'fat_tail':(171,111),'gargoyle':(176,96),'giant':(182,97)}
+# Measured center lip positions in the compact neutral artwork.
+FRUIT_MOUTH={'crested':(176.5,112.3),'gargoyle':(177.,105.8),'giant':(183.5,106.5)}
 # Coordinates of the unchanged food art in the canonical feed source frame.
 PROPS={
  'leopard':((252,165,284,191),[(252,177),(256,166),(268,166),(279,171),(284,185),(270,191),(255,184)]),
@@ -81,6 +83,57 @@ def mouth_tongue(im,x,y,length,angle=0):
     if angle:layer=layer.rotate(angle,Image.Resampling.BICUBIC,center=(21,7))
     out=im.copy();out.alpha_composite(layer,(round(x-21),round(y-7)));return out
 
+def fruit_tongue(im,start,puree,amount,phase=.37):
+    # Flattened tongue: broad at lip, narrow waist, rounded spoon tip.
+    if amount<.025:return im
+    x,y=start;tx,ty=puree;y0=y-1.5
+    dx=tx-x;dy=ty-y0
+    if hypot(dx,dy)<1:return im
+    n=4;l=max(0,int(min(x,tx)-10));t=max(0,int(y0-6))
+    r=min(im.width,int(max(x,tx)+10));b=min(im.height,int(max(y,ty)+6))
+    layer=Image.new('RGBA',((r-l)*n,(b-t)*n));d=ImageDraw.Draw(layer)
+    def pt(q):return (round((q[0]-l)*n),round((q[1]-t)*n))
+    def ellipse(cx,cy,rx,ry,fill):
+        d.ellipse((*pt((cx-rx,cy-ry)),*pt((cx+rx,cy+ry))),fill=fill)
+    ellipse(x,y-1.1,3.7*amount,2.25*amount,(82,48,42,240))
+    sign=1. if phase<.49 else -1.
+    stations=24;path=[]
+    for k in range(stations+1):
+        f=k/stations*amount
+        bend=sign*(2.4*sin(pi*f)-.65*sin(2*pi*f))
+        path.append((x+dx*f+bend,y0+dy*f))
+    widths=((0.,3.9),(.18,3.6),(.42,2.55),(.62,2.9),(.78,4.15),(.89,3.75),(.97,2.25),(1.,.1))
+    def width(q):
+        for (lo,w0),(hi,w1) in zip(widths,widths[1:]):
+            if q<=hi:return w0+(w1-w0)*smooth((q-lo)/(hi-lo))
+        return .1
+    normals=[]
+    for k,(cx,cy) in enumerate(path):
+        ax,ay=path[max(0,k-1)];bx,by=path[min(stations,k+1)]
+        v=hypot(bx-ax,by-ay) or 1.;normals.append((-(by-ay)/v,(bx-ax)/v))
+    def edge(k,factor):
+        cx,cy=path[k];nx,ny=normals[k]
+        w=width(k/stations)*min(1.,.38+.62*amount)*factor
+        return pt((cx+nx*w,cy+ny*w))
+    shape=[edge(k,-1) for k in range(stations+1)]+[edge(k,1) for k in range(stations,-1,-1)]
+    d.polygon(shape,fill=(156,85,87,247))
+    for k in range(stations):
+        q=(k+.5)/stations
+        for j in range(8):
+            u=-.88+j*.22;v=u+.22
+            z=1-abs((u+v)/2+.13)
+            color=(round(184+29*z+18*q),round(104+27*z+17*q),round(112+24*z+13*q),255)
+            d.polygon((edge(k,u),edge(k+1,u),edge(k+1,v),edge(k,v)),fill=color)
+    k=round(stations*.74);cx,cy=path[k]
+    glow=smooth((amount-.35)/.15)
+    if glow>0:ellipse(cx-.55,cy,1.2,.65,(243,177,172,round(200*glow)))
+    patch=layer.resize((r-l,b-t),Image.Resampling.LANCZOS)
+    alpha=patch.getchannel('A')
+    cut=max(0,min(patch.height,round(y-4.5)-t))
+    alpha.paste(0,(0,0,patch.width,cut));patch.putalpha(alpha)
+    out=im.copy();out.alpha_composite(patch,(l,t))
+    return out
+
 def prop_at(im,prop,x,y,visible=1):
     if visible<=0:return im
     if visible<1:prop=prop.copy();prop.putalpha(prop.getchannel('A').point(lambda a:round(a*visible)))
@@ -94,7 +147,10 @@ def act(skin,state,phase,compact=False):
     if p<=0 or p>=1:return compact_head(base,skin) if compact else base
     x,y=MOUTH[skin]
     tail=pulse(p,0,.10,.82,1.)*.32*sin(p*4*pi)
-    im=base
+    if compact:
+        from .sprites import front_layers,front_compose
+        tp,im,_,neutral_tail=front_layers(skin)
+    else:im=base
     tip=.32*sin(p*5*pi)*pulse(p,0,.1,.82,1)
     down=0.;dx=0.;tongue=0.;tilt=0.;blink=0.
     prop=None
@@ -114,13 +170,13 @@ def act(skin,state,phase,compact=False):
             visible=pulse(p,.0,.075,.40,.48)
         else:
             # Two readable quick licks rather than a long slow-motion take.
-            dip={'crested':42,'gargoyle':47,'giant':46}[skin] if compact else 20
+            dip={'crested':48,'gargoyle':54,'giant':53}[skin] if compact else 20
             down=dip*pulse(p,.06,.27,.68,.91)+1.6*sin(p*20*pi)*pulse(p,.27,.32,.64,.69)
             tongue=(19 if compact else 17)*max(pulse(p,.29,.37,.40,.47),pulse(p,.51,.57,.61,.68))
             blink=.62*max(pulse(p,.31,.38,.40,.46),pulse(p,.53,.59,.61,.68))
             prop=ground_bowl(skin) if compact else source_prop(skin)
             # Separate ceramic bowl, anchored throughout feeding.
-            px=x
+            px=FRUIT_MOUTH[skin][0] if compact else x
             # Bowl's lowest opaque pixel sits on the same ground line as
             # the gecko's feet, never held or moved by its dipping head.
             ground=base.getchannel('A').point(lambda a:255 if a>96 else 0).getbbox()[3]
@@ -143,9 +199,29 @@ def act(skin,state,phase,compact=False):
     else:raise ValueError(state)
     if blink:im=eye_patch(im,sprite(skin,'idle',3),skin,'idle',blink)
     else:im=eyeballs(im,skin,'idle',.22 if state=='hunt' else 0,.67*pulse(p,.04,.24,.72,.93))
-    # Cut only the foreground body; the separately isolated tail is
-    # composited first so it cannot be sliced by the head's moving mask.
-    if abs(down)>.12 or abs(dx)>.12 or abs(tilt)>.12:
+    # Pose the foreground independently of the tail. In the compact
+    # renderer the tail was isolated and proportioned at the neutral pose;
+    # the moving-head mesh must never sample an already posed tail.
+    moving=abs(down)>.12 or abs(dx)>.12 or abs(tilt)>.12
+    if compact:
+        # Establish the canonical proportions once, BEFORE motion.
+        # This keeps the whole hind-leg and tail socket stationary even
+        # during the large food dip. The compact forehead moves rigidly.
+        body=compact_head(im,skin)
+        if moving:
+            cp,_=contour(skin)
+            pivot,poly=HEAD[skin]
+            pivot=scaled_point(pivot,cp,HEAD_SCALE[skin])
+            # The neutral compact mesh is not a pure affine at the
+            # outer silhouette. Keep the original broad upper contour;
+            # otherwise a couple of forehead/crest pixels remain behind.
+            fixed,head=split_layer(body,poly)
+            fixed.alpha_composite(rigid(head,tilt,pivot,dx,down))
+            body=fixed
+        part=bend_isolated_tail(neutral_tail,tp,tail,tip,TAIL_MOTION[skin],'idle')
+        im=front_compose(body,part,pivot=tp)
+    elif moving:
+        # Legacy unscaled action still has its original exact head pixels.
         pivot,poly=HEAD[skin]
         tp,cut,protected,part=isolated_tail(base,skin,'idle')
         foreground=im.copy()
@@ -159,11 +235,16 @@ def act(skin,state,phase,compact=False):
     mx,my=x+dx,y+down
     if compact:
         off=(round(dx),round(down))
-        im=compact_head(im,skin,offset=off)
         pivot,_=contour(skin,offset=off)
         mx,my=scaled_point((mx,my),pivot,HEAD_SCALE[skin])
         if state=='feed' and family(skin)=='leopard':
             px+=(mx-x-dx)*leap;py+=(my-y-down)*leap
+    if compact and state=='feed' and skin in FRUIT_MOUTH:
+        im=prop_at(im,prop,px,py,visible)
+        cx,cy=FRUIT_MOUTH[skin]
+        puree=(round(px-prop.width/2)+prop.width/2,
+               round(py-prop.height/2)+9.)
+        return fruit_tongue(im,(cx+round(dx),cy+round(down)),puree,tongue/19.,phase=p)
     im=mouth_tongue(im,mx,my,tongue,10 if state=='affection' else 0)
     if prop is not None:im=prop_at(im,prop,px,py,visible)
     return im

@@ -151,20 +151,32 @@ def _toe(skin,side,angle_q):
     near=[x for x,y in pts if y>fy-1.1]
     return (sum(near)/len(near),fy)
 
-def arm_joints(skin,side,target,lean=(0.,0.)):
-    """Return exact root, elbow, ankle, toe-contact and paw pitch. The
-    solver chooses joint lengths rather than clamping to the wrong key."""
-    root=tuple(x+d for x,d in zip(_SHOULDERS[skin][side],lean));root=(root[0],root[1]+15.)
-    dx=target[0]-root[0];dy=target[1]-root[1]
-    # A gently rotating wrist, independent of the upper arm.
-    angle=round(clamp(-dx*.12,-14,14))
-    tx,ty=_toe(skin,side,angle)
+def _mouse_arm_active(skin,side,target,mouse):
+    return mouse and side==1 and target[0]>=rest_targets(skin)[side][0]+8
+
+def _shoulder_motion(skin,side,target,lean):
+    rest=rest_targets(skin)[side]
+    dx=target[0]-(rest[0]+lean[0]);dy=target[1]-rest[1]
+    return clamp(dx*.25,-7.5,7.5),clamp(dy*.20,-2.5,6.)
+
+def arm_joints(skin,side,target,lean=(0.,0.),mouse=False):
+    """Resolve a natural mouse grasp separately from keyboard presses."""
+    if _mouse_arm_active(skin,side,target,mouse):
+        sx,sy=_SHOULDERS[skin][1];root=(sx+lean[0]-1,sy+lean[1]-9)
+        elbow=tuple(a+(b-a)*.45 for a,b in zip(root,target))
+        wrist=tuple(a+(b-a)*.80 for a,b in zip(root,target))
+        a,b,_=_MOUSE_NATIVE_ARM[skin]
+        angle=(atan2(target[1]-root[1],target[0]-root[0])-atan2(b[1]-a[1],b[0]-a[0]))*180/pi
+        return root,elbow,wrist,target,angle
+    sx,sy=_SHOULDERS[skin][side];mx,my=_shoulder_motion(skin,side,target,lean)
+    root=(sx+lean[0]+mx,sy+lean[1]+5+my)
+    dx,dy=target[0]-root[0],target[1]-root[1];px,py=_toe(skin,side,0)
+    angle=clamp(atan2(-dx,max(8,dy))*180/pi+atan2(px,py)*180/pi,-40,40)
+    rad=angle*pi/180;c,s=cos(rad),sin(rad);tx,ty=c*px-s*py,s*px+c*py
     ankle=(target[0]-tx,target[1]-ty)
-    reach=_dist(ankle,root)
-    l1=max(2.,reach*.48+.65);l2=max(2.,reach*.52+.65)
-    elbow,end=knee(root,ankle,l1,l2,-1 if side==0 else 1)
-    contact=(end[0]+tx,end[1]+ty)
-    return root,elbow,end,contact,angle
+    ax,ay=ankle[0]-root[0],ankle[1]-root[1];rr=max(1,hypot(ax,ay));bend=min(3.2,rr*.10)*(1 if side==1 else -1)
+    elbow=(root[0]+ax*.46+ay/rr*bend,root[1]+ay*.46-ax/rr*bend)
+    return root,elbow,ankle,target,angle
 
 def _bone(canvas,im,sa,sb,origin,dest,width=.84):
     """Axial bone placement with a fixed limb thickness. Individual joint
@@ -192,27 +204,57 @@ def _bone(canvas,im,sa,sb,origin,dest,width=.84):
       (i00,i01,sx+i00*(l-ox)+i01*(t-oy),i10,i11,sy+i10*(l-ox)+i11*(t-oy)),Image.Resampling.BICUBIC)
     canvas.alpha_composite(patch,(l,t))
 
-def _draw_arm(skin,side,target,lean):
-    root,elbow,ankle,contact,angle=arm_joints(skin,side,target,lean)
+# Complete forelimb sampled from original idle artwork: shoulder, elbow,
+# palm and all toes in one texture. No separately recolored stripes.
+_MOUSE_NATIVE_ARM={
+ 'leopard':((204,132),(199,187),[(201,132),(209,132),(218,139),(224,149),(223,159),(216,170),(213,175),(219,181),(220,189),(211,192),(184,192),(181,184),(183,178),(191,173),(194,163),(195,151),(197,140)]),
+ 'crested':((205,129),(202,188),[(199,127),(208,129),(216,137),(217,146),(214,156),(211,170),(225,176),(229,185),(227,191),(183,193),(178,184),(183,177),(193,170),(195,160),(197,151),(195,140)]),
+ 'fat_tail':((209,134),(201,189),[(204,132),(212,133),(220,139),(223,148),(222,160),(218,171),(221,178),(223,190),(216,193),(183,193),(180,186),(184,178),(195,173),(196,164),(199,152),(200,141)]),
+ 'gargoyle':((207,125),(201,184),[(200,121),(209,123),(215,131),(219,142),(219,155),(215,167),(212,173),(225,177),(227,187),(215,192),(182,192),(179,181),(186,174),(194,171),(194,160),(194,149),(197,136)]),
+ 'giant':((213,123),(207,188),[(207,120),(217,123),(223,130),(228,142),(227,154),(223,165),(223,173),(231,178),(232,189),(224,192),(187,192),(185,184),(198,176),(199,168),(201,155),(204,141),(204,130)])
+}
+@lru_cache(maxsize=5)
+def _mouse_arm_texture(skin):
+    from .sprites import sprite
+    from .proportions import compact_head
+    im=compact_head(sprite(skin,'idle',0),skin,'idle')
+    a,b,poly=_MOUSE_NATIVE_ARM[skin]
+    mask=Image.new('L',(SIZE*3,SIZE*3));ImageDraw.Draw(mask).polygon([(x*3,y*3) for x,y in poly],fill=255)
+    mask=mask.resize((SIZE,SIZE),Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(.55))
+    im=im.copy();im.putalpha(ImageChops.multiply(im.getchannel('A'),mask))
+    box=(176,115,239,195)
+    crop=im.crop(box);ax,ay=a[0]-176,a[1]-115;bx,by=b[0]-176,b[1]-115
+    # Keep the same shoulder width but foreshorten the full original palm
+    # into the same seated perspective as the opposite keyboard paw.
+    # Scale only across the limb's original axis; toes remain connected.
+    mesh=[]
+    def source_point(x,y):
+        f=clamp((y-ay)/max(1,by-ay),0.,1.)
+        center=ax+(bx-ax)*f
+        w=1.-.29*smooth((f-.58)/.37)
+        return (center+(x-center)/w,y)
+    for y in range(crop.height):
+        y1=y+1
+        mesh.append(((0,y,crop.width,y1),
+                     (*source_point(0,y),*source_point(0,y1),
+                      *source_point(crop.width,y1),*source_point(crop.width,y))))
+    crop=crop.transform(crop.size,Image.Transform.MESH,mesh,Image.Resampling.BICUBIC)
+    return crop,(ax,ay),(bx,by)
+
+def _draw_mouse_arm(skin,target,lean):
+    root,_,_,_,_=arm_joints(skin,1,target,lean,True)
+    im,sa,sb=_mouse_arm_texture(skin);out=Image.new('RGBA',(SIZE,SIZE))
+    _bone(out,im,sa,sb,root,target,.80)
+    return out
+
+def _draw_arm(skin,side,target,lean,mouse=False):
+    if _mouse_arm_active(skin,side,target,mouse):return _draw_mouse_arm(skin,target,lean)
+    root,e,w,q,a=arm_joints(skin,side,target,lean)
     upper,shank,paw,ua,ub,la,lb,pa=_limb_parts(skin,side)
-    a=Image.new('RGBA',(SIZE,SIZE));b=a.copy();c=a.copy()
-    # Keep forelimb width plausible at extension. Independent paw width is
-    # small enough to reveal the selected physical key's colored cap.
-    uw,lw=_LIMB_WIDTH[skin]
-    # Near keys use one unbroken plush wrist. The shoulder remains part
-    # of the seated animal. As reach increases the upper segment emerges
-    # progressively, preventing compressed accordion-like seams.
-    k=smooth((_dist(root,ankle)-18.)/13.)
-    joint=(root[0]+(elbow[0]-root[0])*k,root[1]+(elbow[1]-root[1])*k)
-    _bone(b,shank,la,lb,joint,ankle,lw)
-    if k>.02:
-        _bone(a,upper,ua,ub,root,joint,uw)
-        if k<1.:
-            a.putalpha(a.getchannel('A').point(lambda q:round(q*smooth(k*1.6))))
-        blend_joint(b,a,joint,7)
-    put(c,paw,pa,ankle,angle*pi/180,_PAW_SCALE)
-    blend_joint(b,c,ankle,7)
-    return b
+    out=Image.new('RGBA',(SIZE,SIZE));lower=out.copy();p=out.copy()
+    _bone(out,upper,ua,ub,root,e,.91);_bone(lower,shank,la,lb,e,w,.89)
+    blend_joint(out,lower,e,8);put(p,paw,pa,w,a*pi/180,_PAW_SCALE);blend_joint(out,p,w,8)
+    return out
 
 def _curve(points):
     # Catmull-Rom only smooths matte contours; no sprite deformation.
@@ -263,7 +305,59 @@ def _seat_arm(arm,body,root):
     alpha.paste(ap,(l,t));out=arm.copy();out.putalpha(alpha)
     return out
 
-def split_key_paws(image,skin,codes=(),mouse_target=None,mouse_buttons=(),targets=None):
+def _move_seated_shoulder(body,skin,i,q,lean):
+    from .rig import flexible_patch
+    mx,my=_shoulder_motion(skin,i,q,lean)
+    if abs(mx)+abs(my)<.05:return body
+    sx,sy=_SHOULDERS[skin][i];x=sx+lean[0];y=sy+lean[1]
+    poly=((x-12,y-9),(x+11,y-9),(x+14,y+10),(x+11,y+18),(x-12,y+18),(x-15,y+7))
+    warped=flexible_patch(body,poly,(x,y-10),-mx*1.8,dx=mx*.65,dy=my*.65)
+    mask=Image.new('L',(SIZE,SIZE));d=ImageDraw.Draw(mask)
+    d.rounded_rectangle((round(x-15),round(y-6),round(x+15),round(y+20)),radius=6,fill=255)
+    mask=mask.filter(ImageFilter.GaussianBlur(2.2));mask.paste(0,(0,0,SIZE,129))
+    return Image.composite(warped,body,mask)
+
+def _mouse_torso_underfill(image,body,skin,lean):
+    im=seated_body(image,skin)
+    x=round(_SHOULDERS[skin][1][0]-25)
+    mask=Image.new('L',(SIZE,SIZE));d=ImageDraw.Draw(mask)
+    d.ellipse((x-9,142,x+12,166),fill=255)
+    mask=mask.filter(ImageFilter.GaussianBlur(1.0));im.putalpha(ImageChops.multiply(im.getchannel('A'),mask))
+    under=_translate(im,11+lean[0],lean[1]);under.alpha_composite(body)
+    return under
+
+def _mix_rgba(a,b,m):
+    # Premultiply before blending. Retain all identical original pixels
+    # exactly, including the head and tail beyond the local arm transition.
+    if m<=0:return a
+    if m>=1:return b
+    diff=ImageChops.difference(a,b)
+    changed=diff.getchannel(0)
+    for c in diff.split()[1:]:changed=ImageChops.lighter(changed,c)
+    changed=changed.point(lambda x:255 if x else 0)
+    mixed=Image.blend(a.convert('RGBa'),b.convert('RGBa'),m).convert('RGBA')
+    return Image.composite(mixed,a,changed)
+
+def _transition_mouse_arm(skin,q,lean,m):
+    if m<=0:return _draw_arm(skin,1,q,lean,False),arm_joints(skin,1,q,lean,False)[0]
+    if m>=1:return _draw_mouse_arm(skin,q,lean),arm_joints(skin,1,q,lean,True)[0]
+    kr=arm_joints(skin,1,q,lean,False)[0];x,y=_SHOULDERS[skin][1]
+    mr=(x+lean[0]-1,y+lean[1]-9)
+    root=tuple(a+(b-a)*m for a,b in zip(kr,mr))
+    dx,dy=q[0]-root[0],q[1]-root[1];px,py=_toe(skin,1,0)
+    ang=clamp(atan2(-dx,max(8,dy))*180/pi+atan2(px,py)*180/pi,-40,40)
+    rad=ang*pi/180;c,s=cos(rad),sin(rad)
+    w=(q[0]-c*px+s*py,q[1]-s*px-c*py)
+    ax,ay=w[0]-root[0],w[1]-root[1];rr=max(1.,hypot(ax,ay));bend=min(3.2,rr*.10)*(1-m)
+    e=(root[0]+ax*.46+ay/rr*bend,root[1]+ay*.46-ax/rr*bend)
+    u,l,p,ua,ub,la,lb,pa=_limb_parts(skin,1)
+    normal=Image.new('RGBA',(SIZE,SIZE));lo=normal.copy();palm=normal.copy()
+    _bone(normal,u,ua,ub,root,e,.91);_bone(lo,l,la,lb,e,w,.89);blend_joint(normal,lo,e,8)
+    put(palm,p,pa,w,rad,_PAW_SCALE);blend_joint(normal,palm,w,8)
+    native=Image.new('RGBA',(SIZE,SIZE));im,sa,sb=_mouse_arm_texture(skin);_bone(native,im,sa,sb,root,q,.80)
+    return _mix_rgba(normal,native,m),root
+
+def split_key_paws(image,skin,codes=(),mouse_target=None,mouse_buttons=(),targets=None,mouse_mix=None):
     """Return body (behind fixed board) and articulated arms (in front).
 
     Supply interpolated per-side coordinates for smooth target transitions.
@@ -278,23 +372,35 @@ def split_key_paws(image,skin,codes=(),mouse_target=None,mouse_buttons=(),target
     base=seated_body(image,skin)
     body=_translate(base,*lean)
     arms=Image.new('RGBA',(SIZE,SIZE))
+    if mouse_mix is not None:
+        m=clamp(mouse_mix,0,1)*smooth((goals[1][0]-rest[1][0]-2.)/20.)
+        for i,q in enumerate(goals):
+            if _dist(q,rest[i])<=.65:q=(rest[i][0]+lean[0],rest[i][1]+lean[1])
+            if i==0 or m==0:
+                body=_move_seated_shoulder(body,skin,i,q,lean)
+                arm=_draw_arm(skin,i,q,lean,False);root=arm_joints(skin,i,q,lean,False)[0]
+            else:
+                if m<1:body=_mix_rgba(body,_move_seated_shoulder(body,skin,1,q,lean),1-m)
+                arm,root=_transition_mouse_arm(skin,q,lean,m)
+            arms.alpha_composite(_seat_arm(arm,body,root))
+        if m>0:
+            under=_mouse_torso_underfill(image,body,skin,lean)
+            body=under if m==1 else _mix_rgba(body,under,m)
+        return body,arms
     for i,q in enumerate(goals):
-        if _dist(q,rest[i])<=.65:
-            # Park the neutral arm naturally on the near key rim relative
-            # to the body, same exact plush texture as its active partner.
-            dx,dy=lean
-            planted=(rest[i][0]+dx,rest[i][1]+dy)
-            arm=_draw_arm(skin,i,planted,lean)
-        else:
-            arm=_draw_arm(skin,i,q,lean)
-        root=arm_joints(skin,i,planted if _dist(q,rest[i])<=.65 else q,lean)[0]
+        mouse_arm=i==1 and (mouse_target is not None or bool(mouse_buttons))
+        if _dist(q,rest[i])<=.65:q=(rest[i][0]+lean[0],rest[i][1]+lean[1])
+        if not _mouse_arm_active(skin,i,q,mouse_arm):body=_move_seated_shoulder(body,skin,i,q,lean)
+        arm=_draw_arm(skin,i,q,lean,mouse_arm)
+        root=arm_joints(skin,i,q,lean,mouse_arm)[0]
         arms.alpha_composite(_seat_arm(arm,body,root))
+    if _mouse_arm_active(skin,1,goals[1],mouse_target is not None or bool(mouse_buttons)):body=_mouse_torso_underfill(image,body,skin,lean)
     return body,arms
 
-def target_paws(image,skin,codes=(),mouse_target=None,mouse_buttons=(),t=0.,targets=None,board=None):
+def target_paws(image,skin,codes=(),mouse_target=None,mouse_buttons=(),t=0.,targets=None,board=None,mouse_mix=None):
     """Compose a keyboard pet with fixed board and exact target paw contacts.
     'board' is optional full-stage RGBA layer including pressed keycaps."""
-    body,arms=split_key_paws(image,skin,codes,mouse_target,mouse_buttons,targets)
+    body,arms=split_key_paws(image,skin,codes,mouse_target,mouse_buttons,targets,mouse_mix)
     if board is not None:body.alpha_composite(board)
     body.alpha_composite(arms)
     return body

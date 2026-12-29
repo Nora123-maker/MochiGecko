@@ -258,8 +258,9 @@ def orbit_stars(out,skin,cycle,strength):
 @lru_cache(maxsize=140)
 def _dizzy(skin,phase,dizziness=None):
     if (phase<=0 or phase>=1) and dizziness is None:return _neutral(skin)
-    from .sprites import sprite
-    base=sprite(skin,'idle',0)
+    from .sprites import sprite,front_layers,front_compose
+    from .rig import bend_isolated_tail,TAIL_MOTION
+    pivot,base,_,neutral_tail=front_layers(skin)
     envelope=smooth(phase/.095)*(1-smooth((phase-.69)/.31))
     cycle,strength=dizziness if dizziness is not None else (phase,envelope)
     motion=strength*smooth(phase/.10) if dizziness is not None else envelope
@@ -271,8 +272,13 @@ def _dizzy(skin,phase,dizziness=None):
     if blink>.07:out=eye_patch(out,sprite(skin,'idle',3),skin,'idle',blink)
     out=mouth_bow(out,skin,2.6*motion*sin(a+.2))
     out=head_layer(out,skin,'idle',.68*motion*sin(a),.34*motion*cos(a))
-    out=tail_layer(out,skin,'idle',.29*motion*sin(a-.7),.24*motion*sin(a-1.4))
-    out=compact_head(out,skin)
+    # The seated recovery head sways; its original tail geometry is
+    # independent. Compact only the tail-free body and apply the tail's own
+    # joint motion afterwards, retaining the approved eye/stars overlay.
+    body=compact_head(out,skin)
+    part=bend_isolated_tail(neutral_tail,pivot,.29*motion*sin(a-.7),
+                           .24*motion*sin(a-1.4),TAIL_MOTION[skin],'idle')
+    out=front_compose(body,part,pivot=pivot)
     return orbit_stars(out,skin,cycle,strength)
 
 def dizzy_pet(skin,phase,*,dizziness=None):

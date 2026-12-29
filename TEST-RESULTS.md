@@ -1,8 +1,8 @@
-# Verification for v0.21.1 GitHub preview
+# Verification for v0.21.6 GitHub preview
 
-- 232 automated tests passed on Linux (native controller tests use stubs).
-- Python module compilation and shell syntax checks passed.
-- Sustained local teasing triggers anger after approximately one second under simulated uneven polling; short playful shaking still triggers hunting.
-- 480 real rendered crawl frames checked for connected limbs; front limb projection thickness independent of stepping reach.
-- Moss's wave keeps head, opposite torso and tail pixels exact, with local wrist motion; rest poses retain tail and planted feet.
-- Actual native Mac GUI and downloaded app distribution remain to be verified on target hardware.
+- All 251 automated tests passed on Linux (native controller tests use stubs); Python compilation and Bash syntax checks passed.
+- Approved mouse-grasp artwork uses the original uninterrupted shoulder/arm/palm texture of each species. Checked 360 physical mouse/keyboard combinations, 200 alternating reach/release frames and ten exact approved endpoint comparisons.
+- Keyboard-side shoulders and upper arms move with physical targets; all keyboard and joint-connectivity regressions pass.
+- Three fruit-fed geckos use a curved lower-lip tongue. 246 continuous sampled phases preserve exact upper-face pixels, contact puree and close between licks.
+- Previous head/tail independence, crawling, privacy, optional input authorization, and actual physical key/mouse state regressions still pass.
+- Latest approved previews were directly rendered through the production composition path. Native Mac v0.21.6 remains for user testing; Intel hardware and Apple notarization are pending.

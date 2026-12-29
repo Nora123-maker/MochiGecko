@@ -2,7 +2,7 @@
 
 **A little gecko that lives on your Mac.** It explores your windows, follows your cursor, taps a tiny keyboard as you type, and finds somewhere cozy to sleep.
 
-Created by **Nora** · v0.21.1 · macOS developer preview
+Created by **Nora** · v0.21.6 · macOS developer preview
 
 [简体中文](README.zh-CN.md) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md) · [Build from source](PACKAGING.md)
 
@@ -46,8 +46,8 @@ The previews are rendered by the included animation code, not recordings of a li
 ## Installation
 
 Open the repository's **Releases** section when a build is available. Choose the archive for your Mac:
-- Apple Silicon (M-series): `MochiGecko-v0.21.1-macos-arm64.zip`
-- Intel: `MochiGecko-v0.21.1-macos-x86_64.zip`
+- Apple Silicon (M-series): `MochiGecko-v0.21.6-macos-arm64.zip`
+- Intel: `MochiGecko-v0.21.6-macos-x86_64.zip`
 
 Unzip it, move `MochiGecko.app` into Applications, and open it. The application bundle includes Python and its dependencies; recipients do not need Python, pip, or Terminal. Look for **🦎 Mochi** in the menu bar.
 
@@ -79,6 +79,10 @@ Mochi can run normally without permission. To make its paws react to the keys an
 4. Enable the toggle next to **MochiGecko**. If it is not listed, click **+**, choose the exact copy of **MochiGecko.app** you intend to run (normally in Applications), then click **Open**. Authenticate in System Settings if macOS asks.
 5. Quit Mochi using **🦎 Mochi → 退出 Mochi** (Quit Mochi), then reopen the same app from Finder.
 6. Make sure **实时键帽／鼠标按键** (Real-time keycaps / mouse buttons) is enabled in the Mochi menu. Type a few keys outside a password field; the matching physical keys should light up on the gecko's miniature keyboard.
+
+### Mouse feedback self-test
+
+Choose **鼠标自检（5 秒内移动、左右击）** (Mouse self-test: move and left/right click within five seconds) from the Mochi menu. Move your pointer and click both buttons away from the pet, wait five seconds, then reopen the menu. Check marks indicate which physical actions were detected; the text after the slash explains whether the current mode or pose allows the miniature mouse to be displayed. Auto or Focus mode at the rest point is best for testing mouse-only feedback. The test retains only temporary detection state; it does not record input history, and its coordinate/counter samples are discarded when the test ends.
 
 ### If it still says “输入监控未授权” (Input Monitoring not granted)
 

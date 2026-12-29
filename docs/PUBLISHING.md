@@ -39,7 +39,7 @@ git push -u origin main
 
 两种方式：
 
-**GitHub Actions：** 仓库 → Actions → **Build standalone macOS archives** → Run workflow。等待两个架构的作业完成（如果账户的运行额度或 runner 不可用，可在对应 Mac 本机打包）。在成功的 run 底部 Artifacts 下载 arm64、x86_64 各自的外层归档，解压后取得内部 `MochiGecko-v0.21.1-macos-架构.zip` 和对应 .sha256。不要上传 smoke.json，它可能含构建机器路径。无论是否成功，Actions 不会自动创建公开 Release。
+**GitHub Actions：** 仓库 → Actions → **Build standalone macOS archives** → Run workflow。等待两个架构的作业完成（如果账户的运行额度或 runner 不可用，可在对应 Mac 本机打包）。在成功的 run 底部 Artifacts 下载 arm64、x86_64 各自的外层归档，解压后取得内部 `MochiGecko-v0.21.6-macos-架构.zip` 和对应 .sha256。不要上传 smoke.json，它可能含构建机器路径。无论是否成功，Actions 不会自动创建公开 Release。
 
 **本地 Mac：** 双击或运行 `bash build_app.command`。它会在 dist/ 生成当前机器架构的独立 App ZIP。若只有 Apple Silicon Mac，不要把此包用 Intel 的标签发布。测试打包、从 ZIP 解压运行、权限和当前功能；尽量也在另一台未安装 Python 的 Mac 检查。签名和公证另见 [PACKAGING.md](../PACKAGING.md)。
 
@@ -47,9 +47,9 @@ git push -u origin main
 
 仓库首页右侧 Releases → Create a new release（或 Draft a new release）。
 
-- Choose a tag → 输入 `v0.21.1` 并创建新 tag，Target 选 main。
-- 标题：Mochi Gecko v0.21.1 — Developer preview。
-- 正文：复制 [发布说明](RELEASE-NOTES-v0.21.1.md)。
+- Choose a tag → 输入 `v0.21.6` 并创建新 tag，Target 选 main。
+- 标题：Mochi Gecko v0.21.6 — Developer preview。
+- 正文：复制 [发布说明](RELEASE-NOTES-v0.21.6.md)。
 - 将通过测试的 App ZIP 和 SHA-256 文件拖入 Attach binaries，不要将整个 .app、dist 或本次源码 ZIP 当作安装包。
 - 勾选 pre-release。先 Save draft，复核文档与附件；确定后由维护者自己 Publish release。
 

@@ -1,6 +1,6 @@
 # Mochi Gecko · 守宫桌宠 🦎
 
-由 **Nora** 创作 · v0.21.1 · macOS 开发预览版
+由 **Nora** 创作 · v0.21.6 · macOS 开发预览版
 
 [English](README.md) ｜ [隐私说明](PRIVACY.md) ｜ [变更日志](CHANGELOG.md)
 
@@ -50,6 +50,8 @@ Mochi Gecko 是一款无需联网服务的原生 Mac 桌宠。它会沿窗口边
 5. 更新或重新打包后如果仍显示未授权，检查「键盘授权状态／当前应用路径」，移除过时的 Mochi 条目并添加当前 App，再退出重开。
 
 只授权 MochiGecko.app，不要为了桌宠授权整个 Terminal 或 Python。授权是可选的，系统设置中可以关闭。直播或共享屏幕时建议关掉实时键帽。完整英文步骤和故障排查见 [Input Monitoring guide](README.md#enable-real-keyboard-and-mouse-feedback-optional)。
+
+**鼠标自检：** 菜单「鼠标自检（5 秒内移动、左右击）」启动后，在守宫外移动鼠标并左右点击，五秒后重新打开菜单即可查看移动、左键、右键是否检测到及当前显示限制。测试不会保存按键或鼠标坐标历史。
 
 ## 源码运行与自主打包
 

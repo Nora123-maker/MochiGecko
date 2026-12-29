@@ -111,9 +111,9 @@ TAILS={
 # Slender arboreal species can curl their very free distal tail more, while
 # the thick fat-tail and giant tails perform shorter, weightier movements.
 TAIL_MOTION={
- 'leopard':(19.,26.,10.,29.),'crested':(21.,30.,10.,30.),
- 'fat_tail':(14.,16.,12.,25.),'gargoyle':(20.,29.,10.,30.),
- 'giant':(13.,16.,12.,25.),
+ 'leopard':(16.,20.,22.,35.),'crested':(17.,21.,20.,36.),
+ 'fat_tail':(12.,14.,22.,33.),'gargoyle':(17.,21.,22.,36.),
+ 'giant':(11.,13.,28.,37.),
 }
 
 HEADS={
@@ -280,15 +280,17 @@ def isolated_tail(base,skin,state):
 def _tail_mesh_geometry(bounds,pivot,motion,state):
     wag_deg,tip_deg,locked,from_tip=motion
     px,py=pivot
-    l=max(0,bounds[0]-48);t=max(0,bounds[1]-48)
-    r=min(SIZE,bounds[2]+48);b=min(SIZE,bounds[3]+48)
-    if state!='walk':l=max(220,l)
+    # A rotated curved tip can leave the original bounding box on either side.
+    # Enclose the full radial support, not a fixed x cutoff or guessed margin.
+    radius=max(hypot(x-px,y-py) for x in (bounds[0],bounds[2]) for y in (bounds[1],bounds[3]))+4
+    l=max(0,int(px-radius));t=max(0,int(py-radius))
+    r=min(SIZE,int(px+radius+1));b=min(SIZE,int(py+radius+1))
     xs=list(range(l,r,4))+[r];ys=list(range(t,b,4))+[b]
     vertices=[]
     for y in ys:
         for x in xs:
             dx=x-px;dy=y-py;dist=hypot(dx,dy)
-            vertices.append((dx,dy,smooth((dist-locked)/25.),smooth((dist-from_tip)/23.)))
+            vertices.append((dx,dy,smooth((dist-locked)/31.),smooth((dist-from_tip)/28.)))
     cols=len(xs)
     faces=[((x-l,y-t,xx-l,yy-t),j*cols+i,(j+1)*cols+i,(j+1)*cols+i+1,j*cols+i+1)
            for j,(y,yy) in enumerate(zip(ys,ys[1:])) for i,(x,xx) in enumerate(zip(xs,xs[1:]))]
@@ -296,7 +298,7 @@ def _tail_mesh_geometry(bounds,pivot,motion,state):
 
 @lru_cache(maxsize=20)
 def _locked_tail_mask(pivot,locked):
-    return root_mask(pivot,round(locked*.80),round(locked*.80)).point(lambda v:255 if v>235 else 0)
+    return root_mask(pivot,round(locked),round(locked)).point(lambda v:255 if v>235 else 0)
 
 def bend_isolated_tail(part,pivot,swing,tip,motion,state):
     """One inverse, continuous radial mesh on a *transparent tail layer*.

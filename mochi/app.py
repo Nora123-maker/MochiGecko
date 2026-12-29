@@ -114,6 +114,9 @@ class Controller(NSObject):
         self.show_keycaps=True if enabled is None else bool(enabled)
         self.key_feedback=PhysicalFeedback()
         self.mouse_motion=MouseMotion()
+        self.mouse_probe_until=None;self.mouse_probe_result='尚未自检'
+        self.mouse_probe_seen=(False,False,False);self.mouse_probe_previous=None
+        self.mouse_feedback_status='尚未采样'
         self.paw_motion=PawMotion()
         self.visible_keycaps=()
         self.keyboard_demo_start=None;self.keyboard_demo_pulse=-1.
@@ -180,7 +183,7 @@ class Controller(NSObject):
     @objc.python_method
     def rebuildMenu(self):
         self.menu.removeAllItems()
-        self.item('Mochi 守宫桌宠 v0.21.1','about:')
+        self.item('Mochi 守宫桌宠 v0.21.6','about:')
         self.menu.addItem_(A.NSMenuItem.separatorItem())
         modes=[('自动 · 闲置后探索','auto'),('自由探索窗口','roam'),('专注 · 留在休息点','focus'),('跟随鼠标','follow'),('暂停动作 · 可拖动','pause')]
         for i,(title,m) in enumerate(modes):self.item(title,'changeMode:',i,self.engine.mode.value==m)
@@ -191,6 +194,7 @@ class Controller(NSObject):
         self.item('键盘授权状态／当前应用路径','keyboardPermission:')
         self.item('向系统申请本应用输入监控（可选）','requestKeyboardAccess:')
         self.keyboard_probe_item=self.item(self.keyboard_probe_title(),'probeKeyboard:')
+        self.mouse_probe_item=self.item(self.mouse_probe_title(),'probeMouse:')
         self.menu.addItem_(A.NSMenuItem.separatorItem())
         for i,(skin,v) in enumerate(SKINS.items()):self.item(v[0],'changeSkin:',i,self.skin==skin)
         self.menu.addItem_(A.NSMenuItem.separatorItem())
@@ -459,7 +463,7 @@ class Controller(NSObject):
     def copyDiagnostic_(self,sender):
         g=self.engine;p=g.pose
         raw=physical_displays(self.primary_top)
-        details=f"Mochi 0.21.1\nfrontWindow={self.cached_window}\nvisibleDisplays={self.active_screens}\nphysicalDisplays={raw}\nscreen={g.screen}\npet={p.point} rendered={self.render_point} phase={g.approach_phase} state={p.state} angle={p.angle:.1f}\nattached={g.attached} route={g.path} fullscreen={self.fullscreen_window} free_roam={p.free_roam} ledge={p.ledge} screen_edge={g.screen_edge}\nclickable={self.panel_accepting} pointer_capture={self.pointer.active} animation_fault={self.animation_faulted} idle_seconds={self.activity.seconds(time.monotonic()):.1f}"
+        details=f"Mochi 0.21.6\nfrontWindow={self.cached_window}\nvisibleDisplays={self.active_screens}\nphysicalDisplays={raw}\nscreen={g.screen}\npet={p.point} rendered={self.render_point} phase={g.approach_phase} state={p.state} angle={p.angle:.1f}\nattached={g.attached} route={g.path} fullscreen={self.fullscreen_window} free_roam={p.free_roam} ledge={p.ledge} screen_edge={g.screen_edge}\nclickable={self.panel_accepting} pointer_capture={self.pointer.active} animation_fault={self.animation_faulted} idle_seconds={self.activity.seconds(time.monotonic()):.1f}"
         pb=A.NSPasteboard.generalPasteboard();pb.clearContents()
         pb.setString_forType_(details,A.NSPasteboardTypeString)
     @objc.typedSelector(b'v@:@')
@@ -498,9 +502,91 @@ class Controller(NSObject):
             if self.current_sprite is not None:
                 self.view.setImage_(self.make_nsimage(self.current_sprite))
     @objc.python_method
+    def mouse_feedback_reason(self,p):
+        e=self.engine
+        if not getattr(self,'show_keycaps',False):return '键鼠反馈已关闭'
+        if self.hidden or self.menu_tracking:return '宠物隐藏／菜单打开'
+        if self.fullscreen_window or self.fullscreen_hidden or e.fullscreen:return '全屏保护'
+        if self.pointer.active or e.dragged or self.hit_test(p,padding=2.5):return '宠物本体互动／拖动'
+        if self.animation_faulted:return '动画暂时暂停'
+        if e.mode==Mode.PAUSE:return '暂停模式'
+        # If the user is already typing in Follow/Roam, real mouse actions
+        # still belong to that displayed keyboard/mouse prop.
+        if e.pose.state=='keyboard' and e.portal_elapsed is None:return '可显示'
+        if e.mode in (Mode.FOLLOW,Mode.ROAM):return '跟随／自由探索模式保留鼠标控制'
+        if e.portal_elapsed is not None:return '正在回休息点'
+        if e.attached or e.free_roam or e.path is not None or e.tree_stage is not None:return '正在探索'
+        if e.manual_feed or e.clock<e.petted_until or e.angry_since is not None or e.hunt_start is not None:return '正在互动'
+        if e.pose.point.distance(e.home())>16:return '未到休息点'
+        if e.pose.state not in ('idle','keyboard','settle','sleep','track','sniff','walk','run',*e.IDLE_ACTIONS):
+            return '当前动作 '+str(e.pose.state)
+        return '可显示'
+
+    @objc.python_method
+    def mouse_feedback_eligible(self,p):
+        return self.mouse_feedback_reason(p)=='可显示'
+
+    @objc.python_method
+    def mouse_snapshot(self):
+        """Read only current pointer and real button/counter states."""
+        p=cursor(self.primary_top)
+        try:mask=int(A.NSEvent.pressedMouseButtons())
+        except Exception:mask=0
+        try:
+            import Quartz as Q
+            state=Q.kCGEventSourceStateHIDSystemState
+            for code in range(3):
+                if Q.CGEventSourceButtonState(state,code):mask|=1<<code
+        except Exception:pass
+        return p,mask,self.read_pointer_counts()
+
+    @objc.python_method
+    def mouse_probe_title(self):
+        return '鼠标自检（5 秒内移动、左右击） · '+getattr(self,'mouse_probe_result','尚未自检')
+
+    @objc.typedSelector(b'v@:@')
+    def probeMouse_(self,sender):
+        self.keyboard_demo_start=None;self.keyboard_probe_until=None
+        self.clear_key_feedback()
+        self.mouse_probe_until=time.monotonic()+5.
+        self.mouse_probe_seen=(False,False,False);self.mouse_probe_previous=None
+        self.mouse_probe_result='请移动鼠标并在宠物外左右击'
+        self.rebuildMenu()
+
+    @objc.python_method
+    def sample_mouse_probe(self,now):
+        until=getattr(self,'mouse_probe_until',None)
+        if until is None:return
+        if self.menu_tracking:return
+        reader=getattr(self,'key_reader',None)
+        if reader is None or reader.security_status()!='safe':
+            self.mouse_probe_result='安全输入保护／不可确认';self.mouse_probe_until=None
+        elif self.hidden or self.fullscreen_window or self.fullscreen_hidden:
+            self.mouse_probe_result='已取消';self.mouse_probe_until=None
+        else:
+            try:
+                p,mask,counts=self.mouse_snapshot()
+                prior=getattr(self,'mouse_probe_previous',None)
+                seen=self.mouse_probe_seen
+                moved=prior is not None and p.distance(prior[0])>=.35
+                changed=tuple(prior is not None and old is not None and new is not None and new>old
+                    for old,new in zip(prior[1][:2] if prior else (None,None),counts[:2]))
+                self.mouse_probe_previous=(p,counts)
+                self.mouse_probe_seen=(seen[0] or moved,seen[1] or bool(mask&1) or changed[0],seen[2] or bool(mask&2) or changed[1])
+                a,b,c=self.mouse_probe_seen
+                self.mouse_probe_result='移动 '+('✓' if a else '—')+' 左键 '+('✓' if b else '—')+' 右键 '+('✓' if c else '—')+'／'+self.mouse_feedback_reason(p)
+                if now>=until:self.mouse_probe_until=None
+            except Exception:
+                self.mouse_probe_result='鼠标接口调用失败';self.mouse_probe_until=None
+        if self.mouse_probe_until is None:self.mouse_probe_previous=None
+        item=getattr(self,'mouse_probe_item',None)
+        if item is not None:item.setTitle_(self.mouse_probe_title())
+
+    @objc.python_method
     def sample_key_feedback(self,now):
         feedback=getattr(self,'key_feedback',None)
         if feedback is None:return
+        self.sample_mouse_probe(now)
         if self.sample_keyboard_probe(now):
             feedback.clear('blocked')
             return
@@ -526,20 +612,22 @@ class Controller(NSObject):
         if not self.show_keycaps or self.key_reader.security_status()!='safe':
             if getattr(self,'mouse_motion',None) is not None:self.mouse_motion.clear()
             return
-        # Mouse buttons do not require keyboard monitoring permission, but are
-        # only shown when Secure Input is conclusively disabled.
-        # External held mouse buttons are current state only; local pet
-        # click/drag retains its normal interaction instead of a fake keycap.
+        # Raw pointer sampling is independent of the pose gate. During a
+        # portal or social pose we retain only the current short motion cue,
+        # then the first eligible frame can visibly respond immediately.
+        # True pet contact clears rather than interpreting a local drag as
+        # an external mouse action.
         try:
-            p=cursor(self.primary_top)
-            eligible=(not self.hit_test(p,padding=2.5) and self.engine.mode in (Mode.AUTO,Mode.FOCUS)
-                and self.engine.pose.state in ('idle','keyboard') and self.engine.pose.point.distance(self.engine.home())<=6
-                and not self.engine.dragged and self.engine.portal_elapsed is None)
-            mask=int(A.NSEvent.pressedMouseButtons()) if eligible else 0
-            feedback.buttons=mouse_labels(mask)
+            p,mask,counts=self.mouse_snapshot()
+            reason=self.mouse_feedback_reason(p);self.mouse_feedback_status=reason
             if getattr(self,'mouse_motion',None) is None:self.mouse_motion=MouseMotion()
-            self.mouse_motion.observe(p.x,p.y,now,eligible)
+            external=not self.pointer.active and not self.hit_test(p,padding=2.5)
+            self.mouse_motion.observe(p.x,p.y,now,external)
+            if external:
+                feedback.buttons=self.mouse_motion.observe_buttons(mask,counts,now)
+            else:feedback.buttons=()
         except Exception:
+            self.mouse_feedback_status='鼠标接口调用失败'
             feedback.buttons=()
             if getattr(self,'mouse_motion',None) is not None:self.mouse_motion.clear()
         # Normal release is rendered on the next frame; security changes clear immediately.
@@ -596,11 +684,12 @@ class Controller(NSObject):
             # paws on OS repeat or aggregate input count.
             self.engine.key_time=self.engine.clock-.25
             self.engine.keyboard_until=max(self.engine.keyboard_until,self.engine.clock+.25)
-        elif (self.show_keycaps and (feedback.buttons or (getattr(self,'mouse_motion',None) and self.mouse_motion.target(now)))
-              and self.engine.mode in (Mode.AUTO,Mode.FOCUS)
-              and self.engine.pose.state in ('idle','keyboard')
-              and self.engine.pose.point.distance(self.engine.home())<=6
-              and not self.engine.dragged and self.engine.portal_elapsed is None):
+        elif (self.show_keycaps and getattr(self,'mouse_motion',None)
+              and (self.mouse_motion.displayed_buttons(now) or self.mouse_motion.target(now))
+              and self.mouse_feedback_eligible(cursor(self.primary_top))):
+            # No keypress or fake keyboard state is generated. Interrupt a
+            # quiet idle pose and show the real mouse via the existing prop.
+            self.engine._clear_idle_action()
             self.engine.key_time=self.engine.clock-.25
             self.engine.keyboard_until=max(self.engine.keyboard_until,self.engine.clock+.25)
         # Aggregate counts are useful for idle/wake tracking only. If state
@@ -623,6 +712,8 @@ class Controller(NSObject):
             self.keycap_menu_item.setTitle_(self.keycap_menu_title())
         if getattr(self,'keyboard_probe_item',None) is not None:
             self.keyboard_probe_item.setTitle_(self.keyboard_probe_title())
+        if getattr(self,'mouse_probe_item',None) is not None:
+            self.mouse_probe_item.setTitle_(self.mouse_probe_title())
         self.finishDrag(cancel=True)
         self.setPanelAccepting(False)
     @objc.typedSelector(b'v@:@')
@@ -876,8 +967,8 @@ class Controller(NSObject):
         feedback=getattr(self,'key_feedback',None)
         demo=self.keyboard_demo_at(now)
         codes=feedback.displayed_codes(now) if feedback is not None else frozenset()
-        buttons=feedback.buttons if feedback is not None else ()
         motion=getattr(self,'mouse_motion',None)
+        buttons=motion.displayed_buttons(now) if motion is not None else ()
         mouse_target=motion.target(now,buttons) if motion is not None else None
         # Never float text over the head: input appears only on the real
         # keyboard/mouse prop. Short keys during the walk home may be missed.
@@ -896,12 +987,13 @@ class Controller(NSObject):
                 codes=();buttons=();mouse_target=None
         codes=tuple(sorted(codes))
         is_demo=demo is not None
-        targets=None
+        targets=None;mouse_mix=0.
         if getattr(self,'paw_motion',None) is None:self.paw_motion=PawMotion()
         if state=='keyboard' and not (self.hidden or self.menu_tracking or self.fullscreen_window or self.fullscreen_hidden):
             from .key_paw import key_targets,rest_targets
             rest=rest_targets(self.skin)
-            target=self.paw_motion.seek(self.skin,key_targets(codes,mouse_target,buttons),rest,now)
+            target=self.paw_motion.seek(self.skin,key_targets(codes,mouse_target,buttons),rest,now,mouse=bool(mouse_target is not None or buttons))
+            mouse_mix=round(self.paw_motion.mouse_mix,3)
             # Only the current rendered geometry is retained; while keys
             # release, paws ease to the authored rest pose without invented tap.
             if target!=rest:targets=target
@@ -932,7 +1024,7 @@ class Controller(NSObject):
              round(pose.effect*24),round(pose.lift),pose.ledge,pose.free_roam)
         # Label identity belongs ONLY to the currently visible render key;
         # the OrderedDict below is indexed by generic body pose alone.
-        key=(visual_key,occ_key,self.engine.screen,self.engine.attached,self.pointer.active,codes,buttons,is_demo,mouse_target,targets)
+        key=(visual_key,occ_key,self.engine.screen,self.engine.attached,self.pointer.active,codes,buttons,is_demo,mouse_target,targets,mouse_mix)
         family=visual_family(pose)
         previous=self.last_visual_state
         # Render the current articulated pose directly. Never dissolve
@@ -985,12 +1077,12 @@ class Controller(NSObject):
                         self.render_offset=Point(q.x-pose.point.x,q.y-pose.point.y)
             # Habitat is decorative and click-through: only the gecko's own
             # visible alpha is allowed to consume mouse events.
-            if codes or buttons or is_demo or mouse_target or targets:
+            if codes or buttons or is_demo or mouse_target or targets or mouse_mix:
                 # Paint the actual physical positions inside the same board
                 # and apply precisely the same pose transforms. This current
                 # frame is not stored in either visual/body cache.
                 painted=compose_pose(self.skin,pose,elapsed,include_habitat=False,
-                                     keyboard_codes=codes,mouse_buttons=buttons,keyboard_demo=is_demo,mouse_target=mouse_target,paw_targets=targets)
+                                     keyboard_codes=codes,mouse_buttons=buttons,keyboard_demo=is_demo,mouse_target=mouse_target,paw_targets=targets,mouse_mix=mouse_mix)
                 self.view.setImage_(self.make_nsimage(painted))
                 if state=='keyboard':
                     if not pose.angle and pose.scale==1 and not pose.lift:
@@ -1002,16 +1094,16 @@ class Controller(NSObject):
                         a.paste(0,(0,BOARD_TOP,animal.width,animal.height));animal.putalpha(a)
                     else:
                         animal=compose_pose(self.skin,pose,elapsed,include_habitat=False,include_keyboard=False,
-                                            keyboard_codes=codes,mouse_buttons=buttons,mouse_target=mouse_target,paw_targets=targets)
+                                            keyboard_codes=codes,mouse_buttons=buttons,mouse_target=mouse_target,paw_targets=targets,mouse_mix=mouse_mix)
                     keyboard_hit=SpriteHitRegion(animal,PANEL)
-                self.visible_keycaps=(codes+buttons+('DEMO',)) if is_demo else (codes+buttons+('MOTION',) if mouse_target or targets else codes+buttons)
+                self.visible_keycaps=(codes+buttons+('DEMO',)) if is_demo else (codes+buttons+('MOTION',) if mouse_target or targets or mouse_mix else codes+buttons)
             else:
                 self.view.setImage_(ns)
                 self.visible_keycaps=()
             # Keep ONLY the generically rendered sprite: keycaps neither
             # capture clicks nor enter the history of the body cache.
             self.current_key=key;self.current_sprite=im
-            self.display_region=SpriteHitRegion(painted if (codes or buttons or is_demo or mouse_target or targets) else im,PANEL)
+            self.display_region=SpriteHitRegion(painted if (codes or buttons or is_demo or mouse_target or targets or mouse_mix) else im,PANEL)
             self.hit_region=keyboard_hit if keyboard_hit is not None else self.display_region
         # The centre of the transparent window is the contact point.
         off=self.render_offset

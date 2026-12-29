@@ -348,6 +348,121 @@ class NativeGlueTests(unittest.TestCase):
         with patch.dict(sys.modules,{'Quartz':quartz}):
             self.assertEqual(c.eventPoint(local),Point(430,270))
 
+    def test_real_mouse_only_interrupts_idle_action_and_renders_mouse_prop(self):
+        from mochi.key_feedback import PhysicalFeedback,LocalKeyReader,MouseMotion
+        from mochi.engine import Pose
+        from unittest.mock import patch
+        c=self.c;c.show_keycaps=True;c.engine.set_home(c.engine.pose.point)
+        c.key_reader=LocalKeyReader(lambda _:False,lambda:True,lambda:False)
+        c.key_feedback=PhysicalFeedback();c.mouse_motion=MouseMotion()
+        c.engine.pose=Pose(c.engine.home(),'idle_scan',phase=.5)
+        c.engine.idle_action='idle_scan'
+        c.read_pointer_counts=lambda:(10,20,0,0)
+        c.read_key_count=lambda:0
+        self.pointer=Point(700,300)
+        c.sample_key_feedback(10.)
+        self.pointer=Point(720,310)
+        c.sample_key_feedback(10.02)
+        self.assertIsNotNone(c.mouse_motion.target(10.02))
+        with patch.object(self.native.time,'monotonic',return_value=10.03):
+            c.detect_typing(.02)
+        pose=c.engine.update(.02,0.,mouse=self.pointer)
+        self.assertEqual(pose.state,'keyboard')
+        self.assertEqual(c.engine.tap_index,0)
+        self.assertFalse(c.key_feedback.active)
+        self.actual_render(pose,10.03)
+        self.assertIn('MOTION',c.visible_keycaps)
+        self.assertTrue(all(not isinstance(k,int) for k in c.visible_keycaps))
+        self.assertIsNone(c.engine.idle_action)
+        self.assertEqual(c.engine.pose.point,c.engine.home())
+
+    def test_mouse_sample_survives_visual_gate_until_return_home_and_focus(self):
+        from mochi.key_feedback import PhysicalFeedback,LocalKeyReader,MouseMotion
+        from mochi.engine import Pose,Mode
+        from unittest.mock import patch
+        c=self.c;c.show_keycaps=True
+        c.key_reader=LocalKeyReader(lambda _:False,lambda:True,lambda:False)
+        c.key_feedback=PhysicalFeedback();c.mouse_motion=MouseMotion()
+        c.engine.set_home(c.engine.pose.point)
+        home=c.engine.home()
+        c.engine.pose=Pose(Point(home.x+100,home.y),'walk')
+        c.read_pointer_counts=lambda:(10,20,0,0);c.read_key_count=lambda:0
+        self.pointer=Point(700,300)
+        c.sample_key_feedback(30.)
+        self.pointer=Point(740,315)
+        c.sample_key_feedback(30.04)
+        self.assertIsNotNone(c.mouse_motion.target(30.04))
+        self.assertEqual(c.mouse_feedback_reason(self.pointer),'未到休息点')
+        with patch.object(self.native.time,'monotonic',return_value=30.05):
+            c.detect_typing(.02)
+        self.assertLess(c.engine.keyboard_until,c.engine.clock)
+        # Simulate the actual portal's arrival. There is no second cursor
+        # event; recent real motion is still recognized at the first rest frame.
+        c.engine.pose=Pose(home,'idle')
+        c.engine.mode=Mode.FOCUS
+        with patch.object(self.native.time,'monotonic',return_value=30.15):
+            c.detect_typing(.02)
+        pose=c.engine.update(.02,0.,mouse=self.pointer)
+        self.assertEqual(pose.state,'keyboard')
+        self.actual_render(pose,30.15)
+        self.assertIn('MOTION',c.visible_keycaps)
+        self.assertEqual(c.engine.tap_index,0)
+        c.engine.mode=Mode.FOLLOW;c.engine.pose=Pose(home,'idle')
+        self.assertIn('跟随',c.mouse_feedback_reason(self.pointer))
+        c.engine.pose=Pose(home,'keyboard')
+        self.assertEqual(c.mouse_feedback_reason(self.pointer),'可显示')
+
+    def test_mouse_self_test_reports_actual_movement_and_both_button_counts(self):
+        from mochi.key_feedback import LocalKeyReader
+        c=self.c;c.show_keycaps=True
+        c.key_reader=LocalKeyReader(lambda _:False,lambda:True,lambda:False)
+        c.engine.set_home(c.engine.pose.point)
+        p=[Point(700,300)];counts=[10,20,0,0]
+        c.mouse_snapshot=lambda:(p[0],0,tuple(counts))
+        c.mouse_probe_until=45.;c.mouse_probe_seen=(False,False,False)
+        c.mouse_probe_previous=None
+        c.sample_mouse_probe(40.)
+        p[0]=Point(710,300);counts[0]+=1
+        c.sample_mouse_probe(41.)
+        self.assertIn('移动 ✓ 左键 ✓ 右键 —',c.mouse_probe_result)
+        counts[1]+=1
+        c.sample_mouse_probe(45.)
+        self.assertIn('移动 ✓ 左键 ✓ 右键 ✓',c.mouse_probe_result)
+        self.assertIsNone(c.mouse_probe_until)
+        self.assertIsNone(c.mouse_probe_previous)
+
+    def test_real_short_external_clicks_are_distinct_and_expire(self):
+        from mochi.key_feedback import PhysicalFeedback,LocalKeyReader,MouseMotion
+        from mochi.engine import Pose
+        from unittest.mock import patch
+        c=self.c;c.show_keycaps=True;c.engine.set_home(c.engine.pose.point)
+        c.key_reader=LocalKeyReader(lambda _:False,lambda:True,lambda:False)
+        c.key_feedback=PhysicalFeedback();c.mouse_motion=MouseMotion()
+        c.engine.pose=Pose(c.engine.home(),'settle')
+        counts=[10,20,0,0]
+        c.read_pointer_counts=lambda:tuple(counts)
+        c.read_key_count=lambda:0
+        self.pointer=Point(700,300)
+        c.sample_key_feedback(20.)
+        counts[0]+=1
+        c.sample_key_feedback(20.02)
+        self.assertEqual(c.mouse_motion.displayed_buttons(20.02),('LMB',))
+        with patch.object(self.native.time,'monotonic',return_value=20.03):
+            c.detect_typing(.02)
+        self.assertGreater(c.engine.keyboard_until,c.engine.clock)
+        counts[1]+=1
+        c.sample_key_feedback(20.15)
+        self.assertEqual(c.mouse_motion.displayed_buttons(20.15),('RMB',))
+        self.assertEqual(c.mouse_motion.displayed_buttons(20.24),())
+        # A real click on the animal remains a pet interaction, never a
+        # decorative mouse action or accidental keyboard cap.
+        self.pointer=c.render_point
+        counts[0]+=1
+        c.sample_key_feedback(20.3)
+        self.assertEqual(c.mouse_motion.displayed_buttons(20.3),())
+        self.assertIsNone(c.mouse_motion.target(20.3))
+        self.assertFalse(c.key_feedback.active)
+
     def test_native_no_fake_typing_when_physical_input_unavailable(self):
         from mochi.key_feedback import PhysicalFeedback,LocalKeyReader
         c=self.c;c.show_keycaps=True

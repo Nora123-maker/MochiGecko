@@ -266,12 +266,14 @@ def draw_puppet(skin,phase,motion,tail,blink,look,dock=False,tip=0.,front=0.,rea
     # The root moves with the rear hip, the tail flexes on its own layer.
     root=(mid-width*.38,center(mid-width*.38)+2)
     tc=part(skin,'tail')
-    from .rig import flexible_patch
+    from .rig import bend_isolated_tail
     tailstage=Image.new('RGBA',(SIZE,SIZE))
-    put(tailstage,tc,anchor(tc,(.88,.77)),root,slope(root[0])+tail*.14-.12-.035*run)
-    if abs(tip)>.015:
-        l,t,r,b=(65,57,161,179)
-        tailstage=flexible_patch(tailstage,[(l,t),(r,t),(r,b),(l,b)],root,0,tip=-tip,tail=True)
+    put(tailstage,tc,anchor(tc,(.88,.77)),root,slope(root[0])-.12-.035*run)
+    if max(abs(tail),abs(tip))>.015:
+        # The old fixed rectangle could cut the outer curled tip and
+        # resample the joint when the body moved. Animate only the real
+        # transparent tail extent and retain the planted root exactly.
+        tailstage=bend_isolated_tail(tailstage,root,tail,-tip,(11.,22.,10.,30.),'walk')
     img.alpha_composite(tailstage)
     # Four support points, diagonal stepping pairs subtly staggered rather
     # than robotic lockstep. The planted paw keeps its own world contact.

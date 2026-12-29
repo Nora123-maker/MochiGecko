@@ -133,27 +133,53 @@ class MouseMotion:
     x: float=0.
     y: float=0.
     last: tuple | None=None
+    anchor: tuple | None=None
     last_motion: float=-10.
     updated: float=0.
+    counts: tuple | None=None
+    pulse: tuple=()
+    pulse_until: float=0.
+    held: tuple=()
 
     def clear(self):
-        self.x=self.y=0.;self.last=None;self.last_motion=-10.;self.updated=0.
+        self.x=self.y=0.;self.last=None;self.anchor=None;self.last_motion=-10.;self.updated=0.
+        self.counts=None;self.pulse=();self.pulse_until=0.;self.held=()
 
     def observe(self,x,y,now,enabled=True):
         import math
         if not enabled:self.clear();return
-        if self.last is None:self.last=(x,y);self.updated=now;return
+        if self.last is None:self.last=self.anchor=(x,y);self.updated=now;return
         dx=x-self.last[0];dy=y-self.last[1];self.last=(x,y)
         dt=max(0.,min(.2,now-self.updated));self.updated=now
         decay=math.exp(-dt*9.)
         self.x*=decay;self.y*=decay
-        if abs(dx)+abs(dy)>=.3:
+        if abs(x-self.anchor[0])+abs(y-self.anchor[1])>=.35:
             self.last_motion=now
-            self.x=max(-6.,min(6.,self.x+dx*.19))
-            self.y=max(-4.,min(4.,self.y+dy*.16))
+            self.anchor=(x,y)
+        self.x=max(-9.,min(9.,self.x+dx*.23))
+        self.y=max(-6.,min(6.,self.y+dy*.20))
+
+    def observe_buttons(self,mask,counts,now):
+        """Poll current state; real L/R down-counter changes catch short taps.
+        No other-button counter is interpreted as middle click: only an
+        actual pressed mask can establish that identity.
+        """
+        self.held=mouse_labels(mask)
+        prior=self.counts
+        self.counts=tuple(counts[:2])
+        if prior is not None:
+            pressed=tuple(label for label,old,new in zip(('LMB','RMB'),prior,self.counts)
+                          if old is not None and new is not None and new>old)
+            if pressed:
+                self.pulse=pressed;self.pulse_until=now+.085
+        return self.displayed_buttons(now)
+
+    def displayed_buttons(self,now):
+        if now>=self.pulse_until:self.pulse=()
+        return tuple(b for b in MOUSE_LABELS if b in self.held or b in self.pulse)
 
     def target(self,now,buttons=()):
-        if buttons or now-self.last_motion<.23 or abs(self.x)+abs(self.y)>.3:
+        if buttons or now-self.last_motion<.55 or abs(self.x)+abs(self.y)>.3:
             return (round(MOUSE_ANCHOR[0]+self.x,1),round(MOUSE_ANCHOR[1]+self.y,1))
         return None
 
@@ -164,17 +190,23 @@ class PawMotion:
     points: tuple | None=None
     updated: float=0.
     skin: str | None=None
+    mouse_mix: float=0.
 
     def clear(self):
-        self.points=None;self.updated=0.;self.skin=None
+        self.points=None;self.updated=0.;self.skin=None;self.mouse_mix=0.
 
-    def seek(self,skin,desired,rest,now):
+    def seek(self,skin,desired,rest,now,mouse=False):
         import math
         target=tuple(p if p is not None else r for p,r in zip(desired,rest))
         if self.skin!=skin or self.points is None:
-            self.skin=skin;self.points=tuple(rest);self.updated=now-.022
+            self.skin=skin;self.points=tuple(rest);self.updated=now-.022;self.mouse_mix=0.
         dt=max(0.,min(.15,now-self.updated));self.updated=now
         alpha=1-math.exp(-dt*36.)
+        # Transient animation geometry only; ease the mouse grasp mode
+        # independently of the actual key/button signals and target coordinates.
+        goal=1. if mouse else 0.
+        self.mouse_mix+=(goal-self.mouse_mix)*(1-math.exp(-dt*34.))
+        if abs(goal-self.mouse_mix)<.018:self.mouse_mix=goal
         points=[]
         for p,q in zip(self.points,target):
             x=p[0]+(q[0]-p[0])*alpha;y=p[1]+(q[1]-p[1])*alpha
@@ -355,7 +387,7 @@ BOARD_TOP=169
 BOARD_BOTTOM=219
 Y0=173
 ROW_H=4.5
-MOUSE_ANCHOR=(251.,175.)
+MOUSE_ANCHOR=(251.,165.)
 
 @lru_cache(maxsize=1)
 def keycap_boxes():

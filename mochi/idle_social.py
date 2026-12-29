@@ -132,13 +132,15 @@ def _giant_head(base,dx,dy,angle):
 def giant_social(state,phase,look_x=0.,look_y=0.):
     """Moss social poses use the single compact neutral coat, never social
     snapshots. Greeting, sniff, loaf and sleep share that exact source."""
-    base=_base('giant')
+    from mochi.sprites import front_layers,front_compose
+    tail_pivot,_,base,tail=front_layers('giant')
     p=clamp(phase)
     if state=='wave':
-        if p<=0 or p>=1:return base
+        if p<=0 or p>=1:return _base('giant')
         up=pulse(p,.04,.24,.71,.96)
-        if up<.001:return base
+        if up<.001:return _base('giant')
         pivot,poly=_GIANT_WAVE
+        base=_base('giant') # wave paw is disjoint from the tail
         body,paw=split_layer(base,poly)
         # Lift the same furry toes at the shoulder and wave in two modest arcs.
         angle=-28.*up+12.*up*sin(p*6*pi)
@@ -147,15 +149,15 @@ def giant_social(state,phase,look_x=0.,look_y=0.):
         return body
     if state=='sniff':
         k=sin(pi*p)
-        return _giant_head(_gaze(base,'giant',.5*look_x,.4*look_y),
-                           .9*look_x*k,-2.4*k,-1.6*look_x*k)
+        return front_compose(_giant_head(_gaze(base,'giant',.5*look_x,.4*look_y),
+                           .9*look_x*k,-2.4*k,-1.6*look_x*k),tail,pivot=tail_pivot)
     if state in ('settle','sleep'):
         # The same head settles onto its original paws. Sleep changes only
         # the little closed-eyelid patch, never the coat or head dimensions.
         sleepy=state=='sleep'
         im=_blink(base,'giant',1. if sleepy else .30)
-        return _giant_head(im,-3. if sleepy else -1.,37. if sleepy else 33.,
-                           5.5 if sleepy else 2.)
+        return front_compose(_giant_head(im,-3. if sleepy else -1.,37. if sleepy else 33.,
+                           5.5 if sleepy else 2.),tail,pivot=tail_pivot)
     raise ValueError(state)
 
 def _head(base,skin,side,vertical,angle):
@@ -237,7 +239,8 @@ def idle_social(skin,state,phase):
     p=clamp(phase)
     base=_base(skin)
     if p<=0. or p>=1.:return base
-    im=base
+    from mochi.sprites import front_layers,front_compose
+    tail_pivot,_,im,tail=front_layers(skin)
     gx=gy=lean_x=lean_y=tilt=blink=0.
     if state=='idle_scan':
         # Iris leads movement; head slowly turns after it. A brief left-high
@@ -292,4 +295,4 @@ def idle_social(skin,state,phase):
     # these short gestures. The normal idle tail rig resumes at the identical
     # endpoint; applying its source-space mask after head compaction can
     # create a cut near the fragile tail tip.
-    return im
+    return front_compose(im,tail,pivot=tail_pivot)

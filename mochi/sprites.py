@@ -1,7 +1,7 @@
 """Original alpha assets; rendering transformations retain full sprite geometry."""
 from pathlib import Path
 from functools import lru_cache
-from PIL import Image, ImageOps, ImageDraw
+from PIL import Image, ImageOps, ImageDraw, ImageChops
 from math import sin,cos,pi
 from .puppet import draw_puppet
 from .crawler import draw_crawler
@@ -9,7 +9,7 @@ from .engine import Point,outward
 from .actions import act,angry_act
 from .proportions import compact_head,compact_head_right
 from .expression import angry_life
-from .rig import blink_amount,eye_patch,arms,deform,smooth,tail_layer,head_layer,eyeballs,paw_layer,wave_paw
+from .rig import blink_amount,eye_patch,arms,deform,smooth,tail_layer,head_layer,eyeballs,paw_layer,wave_paw,isolated_tail,bend_isolated_tail,TAIL_MOTION
 
 ASSETS=Path(__file__).parent/'assets'
 from .skins import SKINS,family
@@ -172,6 +172,34 @@ def _tail_output_mask():
     row=bytes(round(255*smooth((x-219)/10)) for x in range(CANVAS))
     return Image.frombytes('L',(CANVAS,1),row).resize((CANVAS,CANVAS))
 
+@lru_cache(maxsize=16)
+def front_layers(skin,state='idle',idx=0):
+    """Prepare immutable authored tail, body and their neutral proportions.
+    Never split a posed head: the head's moving contour could contain tail.
+    """
+    original=sprite(skin,state,idx)
+    pivot,cut,_,part=isolated_tail(original,skin,state)
+    body=original.copy()
+    body.putalpha(ImageChops.multiply(original.getchannel('A'),ImageChops.invert(cut)))
+    return pivot,body,compact_head(body,skin,state),compact_head(part,skin,state)
+
+def front_compose(body,part,pivot=None):
+    """Occlusion is the actual foreground alpha, not an arbitrary x region."""
+    result=part.copy()
+    result.alpha_composite(body)
+    ba=body.getchannel('A');ta=part.getchannel('A')
+    result.paste(body,mask=ba.point(lambda a:255 if a>=200 else 0))
+    if pivot is not None:
+        from .rig import root_mask
+        # Complementary antialiased body/tail samples at the buried socket
+        # should add back to the original silhouette, not multiply down
+        # into a dark translucent stitch when composited.
+        mask=ImageChops.multiply(root_mask(pivot,25,27),
+                ImageChops.multiply(ba.point(lambda a:255 if 0<a<200 else 0),
+                                    ta.point(lambda a:255 if a else 0)))
+        result.putalpha(Image.composite(ImageChops.add(ba,ta),result.getchannel('A'),mask))
+    return result
+
 @lru_cache(maxsize=96)
 def rigged(skin,state,idx,tail,blink,lx,ly,phase,breath,reach,gait,stride,tip,tap):
     if state=='wave':return mixed_action(skin,state,phase)
@@ -188,15 +216,16 @@ def rigged(skin,state,idx,tail,blink,lx,ly,phase,breath,reach,gait,stride,tip,ta
     if state=='walk':
         return tailed_base(skin,'walk',idx,tail)
     base_state='keyboard' if state=='keyboard' else 'idle'
-    im=sprite(skin,base_state,0)
+    pivot,raw_body,neutral_body,neutral_tail=front_layers(skin,base_state)
+    im=raw_body
     if state=='keyboard':
         amount=smooth(phase/.055) if phase<.055 else smooth((.22-phase)/.165)
         if tap==2:
             # Both physical sides are pressed. Reuse authored, disjoint paw
             # patches; this never crossfades the face/coat or key labels.
-            im=arms(im,sprite(skin,'keyboard',1),skin,0,amount)
-            im=arms(im,sprite(skin,'keyboard',3),skin,1,amount)
-        else:im=arms(im,sprite(skin,'keyboard',1 if tap%2==0 else 3),skin,tap,amount)
+            im=arms(im,front_layers(skin,'keyboard',1)[1],skin,0,amount)
+            im=arms(im,front_layers(skin,'keyboard',3)[1],skin,1,amount)
+        else:im=arms(im,front_layers(skin,'keyboard',1 if tap%2==0 else 3)[1],skin,tap,amount)
     if state in ('track','stroke'):
         if stride>.18:
             foot=cos(2*pi*gait)
@@ -212,13 +241,15 @@ def rigged(skin,state,idx,tail,blink,lx,ly,phase,breath,reach,gait,stride,tip,ta
         im=eye_patch(im,sprite(skin,'idle',3),skin,'idle',.95,eye=0 if lx<0 else 1)
     else:im=eyeballs(im,skin,base_state,lx,ly)
     im=head_layer(im,skin,base_state,lx,ly)
-    compact=compact_head(im,skin,base_state)
-    if max(abs(tail),abs(tip))<.015:return compact
-    moved=compact_head_right(tail_layer(im,skin,base_state,tail,tip),skin,base_state)
-    # The inverse scale can sample the animated tail from the neighboring
-    # edge of the face. Lock the complete front/paws to the static render;
-    # allow only the real tail side to change with the tail controls.
-    return Image.composite(moved,compact,_tail_output_mask())
+    # Move only the immutable independent tail AFTER the head/body pose.
+    # All gaze, paw, eyelid and compact transforms run on a tail-free body.
+    if im is raw_body and max(abs(tail),abs(tip))<.015:
+        return compact_head(sprite(skin,base_state,0),skin,base_state)
+    body=neutral_body if im is raw_body else compact_head(im,skin,base_state)
+    part=neutral_tail
+    if max(abs(tail),abs(tip))>=.015:
+        part=bend_isolated_tail(part,pivot,tail,tip,TAIL_MOTION[skin],base_state)
+    return front_compose(body,part,pivot=pivot)
 
 def window_occlusion(im,pose,window,panel_size=224):
     """Simulate being behind the real foreground window with a transparent
@@ -304,7 +335,7 @@ def idle_action(skin,state,phase):
     from .idle_social import idle_social
     return idle_social(skin,state,phase)
 
-def compose_pose(skin,pose,elapsed,include_habitat=True,*,keyboard_codes=(),mouse_buttons=(),keyboard_demo=False,include_keyboard=True,mouse_target=None,paw_targets=None):
+def compose_pose(skin,pose,elapsed,include_habitat=True,*,keyboard_codes=(),mouse_buttons=(),keyboard_demo=False,include_keyboard=True,mouse_target=None,paw_targets=None,mouse_mix=None):
     # Animate small body parts, not the entire picture. Portal scale is retained
     # deliberately as a separate teleport visual effect.
     state=pose.state
@@ -341,13 +372,13 @@ def compose_pose(skin,pose,elapsed,include_habitat=True,*,keyboard_codes=(),mous
             if include_keyboard:
                 from .key_paw import target_paws
                 board=keyboard_board(skin,keyboard_codes,mouse_buttons,keyboard_demo,mouse_target)
-                im=target_paws(im,skin,keyboard_codes,mouse_target,mouse_buttons,targets=paw_targets,board=board)
-            elif keyboard_codes or mouse_buttons or mouse_target or paw_targets:
+                im=target_paws(im,skin,keyboard_codes,mouse_target,mouse_buttons,targets=paw_targets,board=board,mouse_mix=mouse_mix)
+            elif keyboard_codes or mouse_buttons or mouse_target or paw_targets or mouse_mix:
                 # Dynamic torso leans with real reach. Hit-test exactly that
                 # body above the board, never the reaching arm over keycaps.
                 from .key_paw import split_key_paws
                 from .key_feedback import BOARD_TOP
-                im,_=split_key_paws(im,skin,keyboard_codes,mouse_target,mouse_buttons,targets=paw_targets)
+                im,_=split_key_paws(im,skin,keyboard_codes,mouse_target,mouse_buttons,targets=paw_targets,mouse_mix=mouse_mix)
                 alpha=im.getchannel('A');alpha.paste(0,(0,BOARD_TOP,CANVAS,CANVAS));im.putalpha(alpha)
             else:im=keyboard_body_only(im,skin,amount=0.,tap=0)
         if pose.flip:im=ImageOps.mirror(im)
